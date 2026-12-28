@@ -17,6 +17,14 @@ npm run dev
 npm run build && npm run preview
 ```
 
+### GitHub Pages
+
+Сайт открывает готовую сборку из `docs/`. После изменений в коде обнови её и закоммить:
+
+```bash
+npm run build:pages
+```
+
 Проверки: `npm test` (правила и 200 полных партий бота с ботом), `npm run typecheck`.
 
 ## Управление
