@@ -1,9 +1,9 @@
 """Рождественские скины: Санта, эльф, северный олень, снеговик, Бурчун (лохматый тролль в вязаном колпаке, обмотанный гирляндой), Крампус, белый медведь.
-usage: xmas_skins.py [out.glb] [имя,имя]   Скелет, лица и клипы те же, что в skins.py."""
+usage: xmas_skins.py [out.glb] [имя,имя]   Скелет, лица и клипы те же, что в skins.py; у оленя, медведя и снеговика свои головы, лапы и копыта (beasts.py)."""
 import os
 os.environ['JB_EDITION'] = 'xmas'
 from common import *
-import skins as K, jester as B, props, xmas_props as X
+import skins as K, jester as B, props, xmas_props as X, beasts as Z
 from skins import V, J, ARM, LEG, FC, EYE, ER, FL, Torso, Face, limb, skin, skull, sheet, edge, sleeve, along, cuff, ring, shoe, leg, lap, lock, curls, beard, gear, cl, g, cmat, CLV, ARMB
 TR, R3 = X.TR, X.R3
 ORDER = ['santa', 'elf', 'deer', 'snowman', 'grump', 'krampus', 'bear']
@@ -102,40 +102,37 @@ def elf():
     o = obj('br', vs, f, 's_red', [(v[0] * 3, v[2] * 3) for v in vs], False); m = o.modifiers.new('s', 'SOLIDIFY'); m.thickness = .010; m.offset = 1; apply(o); hat.append(o)
     G = [X.gift(.34, .34, .28, 0), tf(X.gift(.26, .26, .22, 1, 'x_red'), m=TR((.02, 0, .28)) @ R3(.4, 'Z')), tf(X.gift(.18, .18, .16, 3), m=TR((0, .01, .50)) @ R3(-.3, 'Z')), tf(X.teddy(.42), (0, 0, .66))]; return Face('elf', sp).build(), hat, G
 def deer():
-    cur['fur'] = m = 'f_brown'; T = Torso(m, 1.08, .015, 2, 3); BN = ('hips', 'spine', 'chest'); shag(T, .80, 1.13, 8, 15, .085, .018, 'f_cream', -1.0, 1.0, 5, down=.8); shag(T, 1.10, 1.17, 2, 16, .07, .024, m, 1.05, 2 * pi - 1.05, 6)
+    cur['fur'] = m = 'f_brown'; T = Torso(m, 1.08, .015, 2, 3); BN = ('hips', 'spine', 'chest'); shag(T, .76, 1.13, 13, 21, .080, .0125, 'f_cream', -1.0, 1.0, 5, down=.86, jit=.25)
     wr = X.wreath(.135, .085, .55, 9); 
     for o in [wr]: tf(o, m=TR((0, .010, 1.150)) @ R3(-pi / 2 + .52, 'X') @ Matrix.Diagonal((1.12, 1, 1, 1))); skin(o, ['chest', 'neck'], .05)
     skin(tf(X.bell(.040), (0, -.150, 1.030)), ['chest'])
-    for s in 'RL': sleeve(s, m, [.070, .072, .066, .056, .054, .048, .042, .035], .02, 1, 1, .03); cuff(s, [(.036, -.050), (.050, -.046), (.052, -.01), (.040, .0)], 'x_red', FL - .02); ring(s, .053, .004, FL - .05); B.hand(s, 's_skin_d', 's_nose'); furleg(s, m); hoof(s)
-    skull(m, False, .058); K.eyes('s_iris_n')
+    for s in 'RL': sleeve(s, m, [.074, .078, .070, .056, .050, .040, .032, .028], .03, 1, 1, .02); cuff(s, [(.026, -.034), (.038, -.030), (.040, -.006), (.030, .0)], 'x_red', FL - .045); ring(s, .041, .0036, FL - .066); Z.hoofhand(s, m); Z.deerleg(s, m)
+    skin(limb('nk', [(0, .055, 1.10), (0, .058, 1.20), (0, .050, 1.30), (0, .040, 1.40)], [.098, .080, .070, .062], m, 1, 1, 20, 6), ['chest', 'neck', 'head'], .03); f = Z.deer_head(m)
     for k in (-1, 1): # уши и рога с игрушками
-        skin(limb('er', [(k * .080, .025, 1.425), (k * .135, .040, 1.440), (k * .205, .060, 1.428), (k * .245, .070, 1.400)], [.018, .036, .030, .003], m, 1, 1, 14, 6, ov=(1, .38)), ['head']); skin(limb('ei', [(k * .110, .020, 1.436), (k * .160, .032, 1.438), (k * .215, .050, 1.418)], [.008, .020, .003], 'f_cream', 1, 1, 10, 5, ov=(1, .35)), ['head'])
-        mn = [(k * .072, .030, 1.480), (k * .125, .050, 1.560), (k * .205, .070, 1.640), (k * .235, .060, 1.750), (k * .205, .030, 1.850)]; tn = [([(k * .118, .048, 1.548), (k * .150, -.015, 1.590), (k * .160, -.030, 1.660)], .0125), ([(k * .205, .070, 1.645), (k * .275, .050, 1.685), (k * .300, .035, 1.755)], .0120), ([(k * .233, .062, 1.740), (k * .290, .050, 1.790), (k * .295, .035, 1.850)], .0100), ([(k * .218, .045, 1.810), (k * .175, .030, 1.850), (k * .160, .020, 1.900)], .0085)]
+        mn = [(k * .040, .035, 1.482), (k * .075, .036, 1.510), (k * .125, .050, 1.560), (k * .205, .070, 1.640), (k * .235, .060, 1.750), (k * .205, .030, 1.850)]; tn = [([(k * .118, .048, 1.548), (k * .150, -.015, 1.590), (k * .160, -.030, 1.660)], .0125), ([(k * .205, .070, 1.645), (k * .275, .050, 1.685), (k * .300, .035, 1.755)], .0120), ([(k * .233, .062, 1.740), (k * .290, .050, 1.790), (k * .295, .035, 1.850)], .0100), ([(k * .218, .045, 1.810), (k * .175, .030, 1.850), (k * .160, .020, 1.900)], .0085)]
         o = [limb0('an', bez(mn, 6), [.021, .019, .017, .013, .004], 's_antler', 12)] + [limb0('an', bez(p, 5), [r, r * .85, .003], 's_antler', 9) for p, r in tn]; an = join(o, 'an'); cmat('s_antler'); skin(an, ['head'])
         for (x, y, z), c in (((k * .160, -.030, 1.640), 'x_orn_r'), ((k * .298, .036, 1.735), 'x_orn_g'), ((k * .170, .062, 1.600), 'x_orn_b')): skin(join([tube('w', [(x, y, z), (x, y, z - .030)], .0012, 'gold', 4)] + X.ornament((x, y, z - .058), .024, c), 'or'), ['head'])
     L_ = [V((-.205, .030, 1.850)), V((-.236, .06, 1.75)), V((-.205, .07, 1.645)), V((-.125, .05, 1.56)), V((-.05, .02, 1.515)), V((.05, .02, 1.515)), V((.125, .05, 1.56)), V((.205, .07, 1.645)), V((.236, .06, 1.75)), V((.205, .030, 1.850))]; P = bez(L_, 6); P = [p + V((.006 * cos(i * 1.1), -.020 - .006 * sin(i * 1.1), 0)) for i, p in enumerate(P)]; skin(tube('gw', P, .0022, 's_green', 5), ['head']); [skin(sphere('gb', P[i] + V((0, -.006, -.008)), .0095, ('s_lamp_r', 's_lamp_y', 's_lamp_g')[i // 4 % 3], 9, 7), ['head']) for i in range(2, len(P) - 1, 4)]
-    r = np.random.default_rng(3); [lock([(t * .04, -.010, 1.500), (t * .055, -.075, 1.515), (t * .050 + r.uniform(-.01, .01), -.108, 1.475), (t * .045, -.112, 1.440)], [.014, .020, .015, .003], 'f_cream') for t in np.linspace(-1, 1, 5)]; tufts([(V((k * .092, -.010 + .02 * i, 1.350 - .012 * i)), V((k, -.2, 0))) for k in (-1, 1) for i in range(4)], .06, .018, m, ('head',), 9)
-    sp = dict(nose=.35, nw=1.2, ridge=.7, cheek=.8, chin=.7, jaw=-.04, smile=.10, lips=.7, muz=(.058, .40, -.36, .30), droop=.22, cav=.42, brow=('f_brown', .0075, .43, .06, .0), lid=(34, -36), slant=6); n = surf(0, -.20, sp); ball(n + V((0, -.004, .006)), 1, 's_nose', 18, (.027, .020, .019))
-    gr = [X.cane(1.5, .022, .10), tf(X.bow(1.6), (0, -.03, 1.30)), tf(X.gift(.30, .28, .26, 2, 'x_red'), (.16, .02, 0))]; return Face('deer', sp).build(), [], gr
+    tufts([(V((x, y, z)), V((x * 4, -.4, 1))) for x, y, z in ((-.022, .000, 1.492), (0, -.004, 1.495), (.022, .000, 1.492), (-.012, -.020, 1.487), (.012, -.020, 1.487))], .050, .013, m, ('head',), 9, .45)
+    gr = [X.cane(1.5, .022, .10), tf(X.bow(1.6), (0, -.03, 1.30)), tf(X.gift(.30, .28, .26, 2, 'x_red'), (.16, .02, 0))]; return f, [], gr
 def snowman():
     m = 's_snow'; BN = ['hips', 'spine', 'chest']; r = np.random.default_rng(11)
     def snow(c, R, sq, bones, n=36): # чуть неровный ком снега
         o = sphere('sn', (0, 0, 0), 1, m, n, int(n * .7)); ph = r.uniform(0, 6, 6)
         for v in o.data.vertices: q = v.co.normalized(); v.co = q * (1 + .018 * sin(q.x * 5 + ph[0]) * sin(q.z * 6 + ph[1]) + .012 * sin(q.y * 9 + ph[2] + q.z * 7) + .006 * sin(q.x * 19 + q.y * 17 + ph[3]))
         return skin(tf(o, m=TR(c) @ Matrix.Diagonal((R * sq[0], R * sq[1], R * sq[2], 1))), bones, .06)
-    snow((0, -.02, .690), .235, (1.05, 1.0, .82), ['hips', 'spine']); snow((0, .020, 1.000), .190, (1.02, .92, .98), BN)
+    snow((0, -.045, .715), .268, (1.0, 1.0, .86), ['hips'], 56); snow((0, .020, 1.030), .186, (1.02, .94, .92), BN)
     T = Torso(None, 1.14, .03)
-    for z, y in ((.90, .0), (.99, 0), (1.07, 0)): a = (z - 1.0) / .186; yy = .020 - .175 * math.sqrt(max(0, 1 - a * a)); skin(sphere('co', (0, yy, z), .0165, 's_nose', 9, 6, (1.05, .7, 1)), ['chest', 'spine'], .05)
+    for z, y in ((.955, .0), (1.03, 0), (1.10, 0)): a = (z - 1.03) / .171; yy = .020 - .176 * math.sqrt(max(0, 1 - a * a)); skin(sphere('co', (0, yy, z), .0165, 's_coal', 9, 6, (1.05, .7, 1)), ['chest', 'spine'], .05)
     for s in 'RL':
         A = ARM[s]; sx = -1 if s == 'R' else 1; w = [f'clav_{s}', f'uarm_{s}', f'farm_{s}']; skin(limb('br', [(sx * .10, .04, 1.075), A[1], V(A[1]).lerp(V(A[2]), .5) + V((sx * .010, .006, .010)), A[2], V(A[2]).lerp(V(A[3]), .5) + V((0, .008, -.006)), V(A[3])], [.030, .027, .023, .025, .020, .021], 's_bark', 2, 3, 9, 7, wr=.16), w, .022)
         for a, b, t, L, bn in ((A[1], A[2], .62, .10, f'uarm_{s}'), (A[2], A[3], .35, .11, f'farm_{s}'), (A[2], A[3], .68, .08, f'farm_{s}')): p = V(a).lerp(V(b), t); d = (V(b) - V(a)).normalized(); q = (d * .6 + V((sx * .6, .2, .35))).normalized(); skin(limb0('tw', bez([p, p + q * L * .6 + V((0, 0, .01)), p + q * L], 4), [.011, .008, .002], 's_bark', 7, .1), [bn]); skin(limb0('tw', bez([p + q * L * .55, p + q * L * .7 + V((0, .02, .02)), p + q * L * .8 + V((0, .035, .045))], 3), [.006, .005, .001], 's_bark', 6), [bn])
-        B.hand(s, 's_bark', 's_bark'); furleg(s, m, (.105, .118, .120, .110, .092, .078), (.070, .074, .064, .058)); L = LEG[s]; skin(limb('bt', [V(L[1]).lerp(V(L[2]), .60) + V((0, .012, 0)), V(L[1]).lerp(V(L[2]), .85), V(L[2])], [.074, .068, .062, .058], 's_red', 2, 1, 18, 6, wr=.04), [f'shin_{s}']); skin(tf(X.roll([(.074 * cos(a), .074 * sin(a), 0) for a in np.linspace(0, 2 * pi, 21)], .018, 'x_fur', 9, 5, 4), tuple(V(L[1]).lerp(V(L[2]), .60) + V((0, .012, 0)))), [f'shin_{s}']); shoe(s, 's_red', False, 1.12)
-    snow((0, .022, 1.378), .128, (1.0, .98, 1.02), ['head'], 40); skin(limb('nk', [(0, .040, 1.12), (0, .035, 1.20), (0, .025, 1.30)], [.075, .070, .075], m, 1, 1, 18, 6), ['chest', 'neck', 'head'], .03); dots()
-    sp = dict(nose=0., nw=1., ridge=.25, cheek=1.6, chin=.5, jaw=.10, round=.10, smile=.17, m0=-.47, lips=.8, brow=('s_nose', .0062, .45, .07, .05), lid=(48, -48)); n = surf(0, -.05, sp); d = V((.10, -.98, -.10)).normalized(); skin(limb0('ca', bez([n + V((0, .012, 0)), n + d * .05, n + d * .10 + V((0, 0, .003)), n + d * .155 + V((.004, 0, .010))], 5), [.0225, .0185, .011, .001], 's_carrot', 14, .035), ['head']); wrapscarf(r=.030, R=(.100, .100), z=1.205)
-    M = TR((0, .020, 1.470)) @ R3(-.10, 'X') @ R3(.10, 'Y'); q = [lathe('hb', [(.080, .0), (.178, .004), (.188, .010), (.180, .016), (.090, .020)], 's_hat', 36, 3, 3), lathe('hc', [(.104, .005), (.100, .05), (.104, .14), (.118, .195), (.0001, .200)], 's_hat', 32, 3, 3), lathe('hr', [(.1055, .018), (.1035, .055), (.1045, .068)], 's_ice', 32, 3, 3), tf(X.holly(1.25, 3), m=R3(-.75, 'Z') @ TR((0, -.114, .045)) @ R3(-.1, 'X'))]
+        Z.twigs(s)
+    C = V((0, .018, 1.388)); snow(C, .140, (1.0, 1.0, .98), ['head'], 40); f = Z.snow_face(.140, C); wrapscarf(r=.030, R=(.104, .104), z=1.212)
+    M = TR((0, .022, 1.488)) @ R3(-.10, 'X') @ R3(.10, 'Y'); q = [lathe('hb', [(.080, .0), (.178, .004), (.188, .010), (.180, .016), (.090, .020)], 's_hat', 36, 3, 3), lathe('hc', [(.104, .005), (.100, .05), (.104, .14), (.118, .195), (.0001, .200)], 's_hat', 32, 3, 3), lathe('hr', [(.1055, .018), (.1035, .055), (.1045, .068)], 's_ice', 32, 3, 3), tf(X.holly(1.25, 3), m=R3(-.75, 'Z') @ TR((0, -.114, .045)) @ R3(-.1, 'X'))]
     for i in range(3): a = -.2 + i * 1.9; q.append(sphere('sn', (.135 * sin(a), -.135 * cos(a), .018), .030, 's_snow', 10, 7, (1.5, 1, .4)))
     hat = [tf(join(q, 'hat'), m=M)]; bm = [tube('p', [(0, 0, .30), (0, 0, 1.45)], .013, 'wood', 10, None, 2, 2)] + [tube('b', bez([(.012 * cos(a), .012 * sin(a), .42), (.035 * cos(a), .035 * sin(a), .28), (.075 * cos(a) * q, .055 * sin(a) * q, .02)], 4), .0055, 's_rope', 5) for q in (1, .6, .25) for a in np.linspace(0, 2 * pi, 15)[:-1]] + [props.ring_tube('b', (0, 0, z), .024, .007, 'x_red', 14, 6) for z in (.33, .37)]
-    return Face('snowman', sp).build(), hat, bm
+    return f, hat, bm
 def grump():
     """Бурчун: лиловый лохматый тролль с картофельным носом, нижними клыками и гирляндой вместо пояса"""
     cur['fur'] = m = 'f_plum'; T = Torso(m, 1.22, .07, 2, 3); shag(T, .70, 1.17, 10, 24, .095, .020, m, .85, 2 * pi - .85, 5, down=.82); shag(T, .74, 1.13, 9, 13, .080, .019, 'f_lilac', -.85, .85, 6, down=.82); ruff(m, .105, .021); r = np.random.default_rng(8)
@@ -169,17 +166,15 @@ def krampus():
     b += [tf(X.cane(.62, .017, .06), m=TR((.10, -.06, .1)) @ R3(.15, 'Y')), props.ring_tube('sr', (0, 0, .62), .062, .009, 'x_red', 18, 6)]; return Face('krampus', sp).build(), [], b
 def bear():
     cur['fur'] = m = 'f_white'; T = Torso(m, 1.30, .085, 2, 3)
-    for s in 'RL': sleeve(s, m, [.092, .094, .086, .074, .070, .064, .058, .050], .02, 1, 1, .02); B.hand(s, m, 's_nose'); furleg(s, m, (.114, .126, .126, .116, .098, .080), (.070, .074, .064, .056)); shoe(s, m, False, 1.28); L = LEG[s]; skin(tf(X.roll([(.056 * cos(a), .056 * sin(a), 0) for a in np.linspace(0, 2 * pi, 21)], .015, 'x_red', 9, 5, 4, 0), m=along(s, 'farm', FL - .035)), [f'farm_{s}'])
-    skull(m, False, .074); dots(); [skin(tf(join([sphere('er', (0, 0, 0), 1, m, 16, 11, (.036, .018, .036)), sphere('ei', (0, -.011, -.002), 1, 's_blush', 12, 8, (.021, .011, .021))], 'ear'), m=TR((k * .096, .028, 1.462)) @ R3(k * .35, 'Y')), ['head']) for k in (-1, 1)]
-    skin(sphere('hd', (0, .030, 1.378), 1, m, 28, 18, (.117, .108, .126)), ['head']); tufts([(V((k * (.106 - .005 * i), -.034 + .018 * i, 1.345 - .008 * i)), V((k, -.4 + .25 * i, 0))) for k in (-1, 1) for i in range(6)], .048, .016, m, ('head',), 3, .75); skin(limb('nk', [(0, .040, 1.12), (0, .035, 1.22), (0, .030, 1.32)], [.105, .094, .092], m, 1, 1, 20, 6), ['chest', 'neck', 'head'], .03)
-    sp = dict(nose=.15, nw=1.2, ridge=.35, cheek=1.2, chin=.6, jaw=.07, round=.05, smile=.10, lips=.5, muz=(.056, .44, -.33, .30), droop=.10, cav=.42, brow=(m, .0070, .42, .05, .02), lid=(46, -44)); n = surf(0, -.17, sp); ball(n + V((0, -.004, .008)), 1, 's_nose', 18, (.024, .017, .017)); wrapscarf(r=.032, R=(.112, .108), z=1.190, L=.34)
-    M = TR((0, 0, 0)); hat = [tf(o, m=TR((.030, .012, .030)) @ TR((0, .02, 1.46)) @ R3(.22, 'Y') @ Matrix.Scale(.82, 4) @ TR((0, -.02, -1.46))) for o in santahat(1.0)]
+    for s in 'RL': sleeve(s, m, [.092, .094, .086, .074, .070, .064, .058, .050], .02, 1, 1, .02); Z.paw(s, m); furleg(s, m, (.118, .134, .134, .122, .104, .088), (.076, .082, .074, .068)); Z.bearfoot(s, m); L = LEG[s]; skin(tf(X.roll([(.056 * cos(a), .056 * sin(a), 0) for a in np.linspace(0, 2 * pi, 21)], .015, 'x_red', 9, 5, 4, 0), m=along(s, 'farm', FL - .035)), [f'farm_{s}'])
+    skin(limb('nk', [(0, .045, 1.10), (0, .050, 1.20), (0, .045, 1.30), (0, .042, 1.39)], [.135, .122, .110, .098], m, 1, 1, 22, 6), ['chest', 'neck', 'head'], .03); f = Z.bear_head(m); wrapscarf(r=.032, R=(.118, .116), z=1.188, L=.34)
+    M = TR((0, 0, 0)); hat = [tf(o, m=TR((.022, .024, .064)) @ TR((0, .02, 1.46)) @ R3(.22, 'Y') @ Matrix.Scale(.92, 4) @ TR((0, -.02, -1.46))) for o in santahat(1.0)]
     G = [lathe('pt', [(.0001, 0), (.13, 0), (.165, .24), (.175, .25), (.17, .27), (.0001, .25)], 'x_red', 24, 2, 2), props.ring_tube('pt', (0, 0, .255), .172, .012, 'gold', 28, 6), tube('tr', [(0, 0, .24), (0, 0, .95)], .016, 's_bark', 8)]; it = []; r = np.random.default_rng(4)
     for j in range(9): z = .36 + .066 * j; q = .27 * (1 - j / 9.5); it += [(X_frame(V((0, 0, z)), V((cos(a), sin(a), -.25 + .09 * j)), r.uniform(-.3, .3)), q, .10 + q * .5) for a in np.linspace(0, 2 * pi, 10)[:-1] + j * .35]
-    G += [X.fir(it), tf(X.star(.055, .016), (0, 0, 1.0))]; [G.extend(X.ornament((.24 * (1 - t) * cos(i * 2.4), .24 * (1 - t) * sin(i * 2.4), .36 + .52 * t), .022, ('x_orn_r', 'x_orn_g', 'x_orn_b')[i % 3])) for i, t in enumerate(np.linspace(0, .9, 12))]; return Face('bear', sp).build(), hat, G
+    G += [X.fir(it), tf(X.star(.055, .016), (0, 0, 1.0))]; [G.extend(X.ornament((.24 * (1 - t) * cos(i * 2.4), .24 * (1 - t) * sin(i * 2.4), .36 + .52 * t), .022, ('x_orn_r', 'x_orn_g', 'x_orn_b')[i % 3])) for i, t in enumerate(np.linspace(0, .9, 12))]; return f, hat, G
 def X_frame(p, d, roll_=0.): d = V(d).normalized(); s = d.cross(V((0, 0, 1))).normalized(); n = s.cross(d).normalized(); M = Matrix((s, -n, d)).transposed().to_4x4(); M.translation = p; return M @ R3(roll_, 'Z')
-BASE.update({'x_glove': ('f0eee8', .85, 0), 's_blush': ('d98a86', .7, 0), 's_lamp_r': ('ff4030', .4, 0), 's_lamp_y': ('ffc040', .4, 0), 's_lamp_g': ('50e070', .4, 0), 's_lamp_b': ('50a0ff', .4, 0)})
-BUILD = dict(santa=santa, elf=elf, deer=deer, snowman=snowman, grump=grump, krampus=krampus, bear=bear); BUDGET = dict(santa=38000, elf=34000, deer=38000, snowman=26000, grump=44000, krampus=46000, bear=36000)
+BASE.update({'s_hoof': ('2b211b', .4, 0), 's_pad': ('2d2527', .8, 0), 's_claw': ('1e1917', .35, 0), 's_coal': ('17161b', .8, 0), 's_eye_d': ('2c1509', .08, 0), 's_face_deer': ('8a5a36', .95, 0), 's_face_bear': ('f0efeb', .95, 0), 'x_glove': ('f0eee8', .85, 0), 's_blush': ('d98a86', .7, 0), 's_lamp_r': ('ff4030', .4, 0), 's_lamp_y': ('ffc040', .4, 0), 's_lamp_g': ('50e070', .4, 0), 's_lamp_b': ('50a0ff', .4, 0)})
+BUILD = dict(santa=santa, elf=elf, deer=deer, snowman=snowman, grump=grump, krampus=krampus, bear=bear); BUDGET = dict(santa=38000, elf=34000, deer=44000, snowman=22000, grump=44000, krampus=46000, bear=36000)
 def build(names=ORDER):
     reset(); out_ = []
     for n in names:

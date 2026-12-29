@@ -29,8 +29,20 @@ def face(who):
     d = v - ml(u, SM[who]); q = np.clip(1 - (u / .43) ** 2, 0, 1); lu, ll = (.030, .050) if an else (.038, .066); bow = 1 - .35 * np.exp(-(u / .05) ** 2); lips = np.where(d > 0, sm(1.12, .9, d / (lu * bow * q ** .6 + 1e-4)), sm(1.12, .9, -d / (ll * q ** .7 + 1e-4))) * (q > .005)
     over(lips, lip, .30 if an else .75); over(np.exp(-((d + ll * .5) / .018) ** 2) * q * sm(.2, .05, au), 'f0b0a4', 0 if an else .3); over(sm(.018, 0, np.abs(d)) * (q > .0), '24100f' if who != 'snowman' else '2b3f50', .85)
     save('s_face_' + who, cv2.GaussianBlur(c.astype(np.float32), (0, 0), 1.0), 90)
+def beast(who):
+    """морда зверя в боковой проекции beasts.BOX: по горизонтали от носа к затылку, та же шерсть, что на теле"""
+    n = 768; x, y = grid(n); Y, Z = -.26 + .42 * x, 1.54 - .32 * y; fur = cv2.cvtColor(cv2.resize(cv2.imread(T.OUT + '/x_fur.webp'), (n // 2, n // 2)), cv2.COLOR_BGR2RGB).astype(np.float32) / 255; fur = np.tile(fur, (2, 2, 1)); c = np.ones((n, n, 3), np.float32) * col('8a5a36' if who == 'deer' else 'f6f6f4')
+    w = .012 * fbm(n, 1.6, 720, 5)
+    def over(m, k, a=1.0):
+        nonlocal c; m = (np.clip(m, 0, 1) * a)[..., None]; c = c * (1 - m) + col(k) * m
+    g = lambda cy, cz, sy, sz: np.exp(-((Y - cy) / sy) ** 2 - ((Z - cz) / sz) ** 2)
+    if who == 'deer':
+        over(sm(-.105, -.150, Y + w), 'e2d3b8', .95); over(sm(1.352, 1.318, Z + w), 'd8c6a6', .85); over(g(-.075, 1.425, .055, .018), '5a3820', .55); over(g(-.022, 1.440, .042, .036), 'd9c19a', .75); over(g(-.022, 1.440, .026, .022), '2a170c', .8); over(g(-.200, 1.345, .020, .030), '4a3324', .5)
+    else:
+        over(sm(-.10, -.20, Y + w), 'e4dfd6', .8); over(g(-.055, 1.428, .022, .016), '5d5654', .55); over(g(-.195, 1.372, .016, .028), '4a4345', .55); over(sm(1.36, 1.28, Z), 'dcd8d0', .5)
+    save('s_face_' + who, np.clip(c * fur, 0, 1), 90)
 def cloths():
     n = 512; x, y = grid(n); R, G_, W = col('b51a24'), col('1f7040'), col('f2ece0'); kn = (.60 + .40 * np.clip(1 - np.abs(((y * 40 + np.abs((x * 32) % 1 - .5) * 1.1) % 1) - .5) * 2, 0, 1) ** .6) * (.78 + .22 * np.abs(np.sin(x * 32 * np.pi)))
     t = (y * 2) % 1; c = np.where((t < .36)[..., None], R, np.where((t < .46)[..., None], W, np.where((t < .82)[..., None], G_, np.where((t < .92)[..., None], W, R)))); save('x_scarf', c * kn[..., None], 88)
     t = (y * 4) % 1; c = np.where((t < .5)[..., None], R, G_) * (1 - .25 * sm(.06, 0, np.minimum(np.abs(t - .5), np.minimum(t, 1 - t))))[..., None]; save('x_tights', c * cloth_base(n, 801)[..., None], 88)
-if __name__ == '__main__': os.makedirs(T.OUT, exist_ok=True); [face(k) for k in F]; cloths()
+if __name__ == '__main__': os.makedirs(T.OUT, exist_ok=True); [face(k) for k in F if k not in ('deer', 'bear', 'snowman')]; beast('deer'); beast('bear'); cloths()
