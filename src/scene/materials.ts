@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { XMAS } from '../edition';
+import { grab, picture } from './loading';
 /** Общие uniform-ы запечённого света: холодный (витражи) и тёплый (факелы и свечи) слои смешиваются в реальном времени. */
 export const hallLight = { cool: { value: 1 }, warm: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 } };
-const loader = new THREE.TextureLoader();
 const cache = new Map<string, THREE.Texture>();
 /** рождественские версии общих текстур: имя то же, файл из textures/xmas */
 const FESTIVE = new Set('velvet_c velvet_n velvet_r leather_c leather_n leather_r wood_c wood_n wood_r table_c table_n table_r carpet cards reel j_harl j_strp j_viol j_crim j_gold j_mask lm_cool_arch lm_cool_decor lm_warm_arch lm_warm_decor x_log_c x_log_n x_log_r x_floor_c x_floor_n x_floor_r x_roof_c x_roof_n x_roof_r x_fir x_ginger x_candy x_knit x_fur x_wrap x_list x_scarf x_tights s_face_santa s_face_elf s_face_deer s_face_snowman s_face_grump s_face_krampus s_face_bear'.split(' '));
@@ -10,7 +10,7 @@ export let maxAniso = 8;
 export const setAniso = (n: number) => { maxAniso = Math.min(8, n); };
 export function tex(name: string, srgb = false): THREE.Texture {
   let t = cache.get(name);
-  if (!t) { t = loader.load(`./textures/${XMAS && FESTIVE.has(name) ? 'xmas/' : ''}${name}.webp`, () => { ready.add(name); copies.get(name)?.forEach((c) => (c.needsUpdate = true)); }); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; cache.set(name, t); }
+  if (!t) { const own = (t = new THREE.Texture()); void grab(`./textures/${XMAS && FESTIVE.has(name) ? 'xmas/' : ''}${name}.webp`, picture, true).then((i) => { own.image = i; own.needsUpdate = true; ready.add(name); copies.get(name)?.forEach((c) => (c.needsUpdate = true)); }); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; cache.set(name, t); }
   return t;
 }
 const ready = new Set<string>(), copies = new Map<string, THREE.Texture[]>();
