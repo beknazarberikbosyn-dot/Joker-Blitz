@@ -14,4 +14,6 @@ for set in arch decor; do for light in cool warm; do (cd tools/blender && "$PY" 
 "$PY" tools/blender/lightmap.py "$JB_TMP"
 (cd tools/blender && "$PY" logo.py "$JB_TMP/logo.png" 1600 28)
 "$PY" -c "from PIL import Image; import sys; im=Image.open(sys.argv[1]); b=im.getbbox(); im=im.crop((b[0]-6,b[1]-6,b[2]+6,b[3]+6)); im.resize((1280,round(1280*im.height/im.width)),Image.LANCZOS).save('public/logo.webp',quality=92,method=5)" "$JB_TMP/logo.png"
-echo "Модели сожми: npx @gltf-transform/cli meshopt in.glb out.glb --quantize-texcoord 15"
+(cd tools/blender && "$PY" skins_tex.py ../../public/textures && "$PY" skins.py "$JB_TMP/skins_raw.glb")   # шесть персонажей игроков
+npx -y @gltf-transform/cli meshopt "$JB_TMP/skins_raw.glb" public/models/skins.glb --quantize-texcoord 15
+echo "Остальные модели сожми: npx @gltf-transform/cli meshopt in.glb out.glb --quantize-texcoord 15"

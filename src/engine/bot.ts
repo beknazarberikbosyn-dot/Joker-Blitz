@@ -5,11 +5,11 @@ import type { Card, GameEvent, ItemId, View } from './types';
 
 /** Джестер-соперник. Видит только то, что видел бы живой игрок: собственную руку и публичное состояние. */
 export class JesterBot {
-  private actAt = Infinity; private pressAt = Infinity; 
+  private actAt = Infinity; private pressAt = Infinity; private aim = '';
   constructor(private srv: MatchServer, readonly id: string, public level: Difficulty) { srv.on(id, (e, v) => this.onEvent(e, v)); }
   private onEvent(e: GameEvent, v: View) {
     const r = this.srv.rng;
-    if (e.t === 'turn') this.actAt = e.player === this.id ? this.srv.now + r.range(1500, 3400) + (v.phase === 'turn' && v.turnLeft > CONFIG.turnMs ? 1500 : 0) : Infinity;
+    if (e.t === 'turn') this.actAt = e.player === this.id ? this.srv.now + r.range(1500, 3400) + (v.phase === 'turn' && v.turnLeft > v.turnMs ? 1500 : 0) : Infinity;
     if (e.t === 'joker') this.actAt = Infinity;
     if (e.t === 'reactionOpen') { const [m, s] = BOT_REACTION[this.level]; this.pressAt = this.srv.now + Math.max(240, r.gauss(m, s)); }
     if (e.t === 'reactionResult') this.pressAt = Infinity;
@@ -19,7 +19,7 @@ export class JesterBot {
     if (this.srv.now >= this.actAt) { this.actAt = Infinity; this.act(); }
   }
   private value(c: Card, v: View): number {
-    const me = v.players.find((p) => p.id === this.id)!, foe = v.players.find((p) => p.id !== this.id && p.connected)!; const r = c.rank, sh = foe.fx.shield ? 0.25 : 1;
+    const me = v.players.find((p) => p.id === this.id)!, foe = v.players.find((p) => p.id === this.aim)!; const r = c.rank, sh = foe.fx.shield ? 0.25 : 1;
     switch (c.suit) {
       case 'S': return (r === 11 ? (v.stage === 2 && !foe.fx.slow ? 70 : 10) : Math.min(foe.coins, POWER.spade(r)) * (r === 1 ? 2 : 1) + (r === 13 ? 40 : 0)) * sh;
       case 'H': return r === 11 ? (me.fx.lock ? 0 : 45) : (r === 1 || r >= 6 ? (me.fx.shield ? 5 : 55) : 8) + (r === 1 || r === 13 ? 40 : 0);
@@ -30,7 +30,9 @@ export class JesterBot {
   }
   private act() {
     const s = this.srv, r = s.rng, v = s.view(this.id), me = v.players.find((p) => p.id === this.id)!, hand = me.hand!, sharp = this.level === 'hard' ? 0.95 : this.level === 'normal' ? 0.8 : 0.55;
-    const go = (c: Parameters<MatchServer['send']>[1]) => s.send(this.id, c).ok;
+    // цель: за большим столом чаще король и богатые, но не всегда один и тот же
+    const foes = v.players.filter((p) => p.id !== this.id && p.connected); if (!foes.length) return; this.aim = (foes.length > 1 ? r.weighted(foes.map((p) => [p, 60 + p.coins * (p.king ? 2 : 1)] as [typeof p, number])) : foes[0]!).id;
+    const go = (c: Parameters<MatchServer['send']>[1]) => s.send(this.id, c.c === 'play' || c.c === 'buy' || c.c === 'royal' ? { ...c, target: this.aim } : c).ok;
     if (me.royalReady && r.next() < 0.6) go({ c: 'royal' });
     const j = hand.find(isJoker); if (j && v.stage > 1 && r.next() < 0.85 && go({ c: 'joker', card: j.id })) return;
     if (v.stage < 3 && r.next() < 0.32) {

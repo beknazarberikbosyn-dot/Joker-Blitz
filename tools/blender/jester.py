@@ -91,7 +91,8 @@ def leaf(name, path, width, material, normal_up=None, puff=.02, bones=None, nu=9
     e = [vs[k * nu] for k in range(K)] + [vs[k * nu + nu - 1] for k in range(K - 2, -1, -1)]; tr = tube('t', e, .0032, 'gold', 6, None, 3, 3)
     o = join([o, tr], name); return skin(o, bones, .02, fn)
 # ------------------------------------------------------------------ hands
-def hand(s):
+def hand(s, skin_m='j_skin', nail_m='j_nail', glove=None):
+    """glove: (material, reach) covers the hand from the wrist up to reach (canonical metres)"""
     M = handM(s); h = .0021; lo, hi = np.array([-.062, -.105, -.03]), np.array([.215, .060, .075]); g = [np.arange(lo[i], hi[i], h) for i in range(3)]; X = np.stack(np.meshgrid(*g, indexing='ij'), -1).astype(np.float32)
     def cone(a, b, ra, rb): a, b = np.array(a, np.float32), np.array(b, np.float32); ab = b - a; t = np.clip(((X - a) @ ab) / (ab @ ab), 0, 1); return np.linalg.norm(X - a - t[..., None] * ab, axis=-1) - (ra + (rb - ra) * t)
     smin = lambda a, b, k: (lambda q: np.minimum(a, b) - q * q * k * .25)(np.clip(k - np.abs(a - b), 0, None) / k)
@@ -106,11 +107,15 @@ def hand(s):
         for i in (1, 2): c = smin(c, np.linalg.norm(X - np.array(P[i], np.float32) + np.array([0, 0, .0016]), axis=-1) - r[i] * 1.01, .004)
         fs = c if fs is None else np.minimum(fs, c)
     d = smin(palm, fs, .0085); vs, fc, _, _ = measure.marching_cubes(d, 0, spacing=(h,) * 3); vs = vs + lo; vs = [M @ V(v) for v in vs.tolist()]; fc = fc.tolist() if s == 'R' else fc[:, ::-1].tolist()
-    o = obj('hand', vs, fc, 'j_skin', [(v.x * 5, v.z * 5) for v in vs])
+    o = obj('hand', vs, fc, skin_m, [(v.x * 5, v.z * 5) for v in vs])
     if sum((p.center - V(M @ V((.05, 0, 0)))).dot(p.normal) for p in o.data.polygons) < 0: o.data.flip_normals()
     m = o.modifiers.new('sm', 'SMOOTH'); m.factor = .5; m.iterations = 4; m = o.modifiers.new('d', 'DECIMATE'); m.ratio = .16; apply(o)
     for p in o.data.polygons: p.use_smooth = True
-    MI = M.inverted(); FP = {k: finger_pts(k) for k in FI}
+    MI = M.inverted()
+    if glove:
+        o.data.materials.append(cmat(glove[0]))
+        for p in o.data.polygons: q = MI @ p.center; p.material_index = 1 if q.x < glove[1] and not (q.y < -.045 and q.x > .058) else 0
+    FP = {k: finger_pts(k) for k in FI}
     def fn(co, i):
         q = MI @ co; best = {}
         for k in FI:
@@ -119,7 +124,7 @@ def hand(s):
         base = FP[fam][0]; ax = (FP[fam][1] - base).normalized(); t = (q - base).dot(ax); k = 1 - min(1, max(0, (t + .004) / .018)) if fam != 'thumb' else 1 - min(1, max(0, (t - .004) / .026)); w = {b: x / sum(w.values()) * (1 - k) for b, x in w.items()}; w[f'hand_{s}'] = k; w = dict(sorted(w.items(), key=lambda a: -a[1])[:4]); t = sum(w.values()); return {b: x / t for b, x in w.items() if x > .01}
     skin(o, None, fn=fn)
     for k in FI:
-        P = FP[k]; d = (P[3] - P[2]).normalized(); up = V((0, 0, 1)) if k != 'thumb' else V((-.35, -.35, .75)); up = (up - d * up.dot(d)).normalized(); c = P[3] - d * .0035 - up * RAD[k][3] * .72; sd = up.cross(d); n = sphere('n', (0, 0, 0), 1, 'j_nail', 10, 8); R = Matrix((d, sd, up)).transposed().to_4x4(); tf(n, m=M @ Matrix.Translation(c) @ R @ Matrix.Rotation(-.10, 4, 'Y') @ Matrix.Diagonal((.0092 if k != 'thumb' else .011, RAD[k][3] * .80, .0024, 1))); 
+        P = FP[k]; d = (P[3] - P[2]).normalized(); up = V((0, 0, 1)) if k != 'thumb' else V((-.35, -.35, .75)); up = (up - d * up.dot(d)).normalized(); c = P[3] - d * .0035 - up * RAD[k][3] * .72; sd = up.cross(d); n = sphere('n', (0, 0, 0), 1, nail_m, 10, 8); R = Matrix((d, sd, up)).transposed().to_4x4(); tf(n, m=M @ Matrix.Translation(c) @ R @ Matrix.Rotation(-.10, 4, 'Y') @ Matrix.Diagonal((.0092 if k != 'thumb' else .011, RAD[k][3] * .80, .0024, 1))); 
         if s == 'L': n.data.flip_normals()
         skin(n, [f'{k}2_{s}'])
 # ------------------------------------------------------------------ mask

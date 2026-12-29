@@ -88,10 +88,10 @@ def clips():
     C['crown'] = (150, False, [(0, sway(0, 0)), (8, B(**bend(-9, -6, -8), R=dict(w=(.30, -.18, 1.34), **UP, h='splay'), L=dict(w=(.30, -.18, 1.34), **UP, h='splay'))), (40, B(**bend(-9, -7, -9, 0, 0, 0, 4), R=dict(w=(.29, -.18, 1.35), **UP, h='splay'), L=dict(w=(.29, -.18, 1.35), **UP, h='splay'))), (62, B(**bend(14, 8, -12), R=dict(w=(.30, -.42, 1.02), f=(.2, -.95, .2), p=(0, .1, 1), h='claw'), L=dict(w=(.30, -.42, 1.02), f=(.2, -.95, .2), p=(0, .1, 1), h='claw'))), (86, B(**bend(12, 8, -4, 0, 0, 0, 10), R=dict(w=(.32, -.40, 1.06), f=(.2, -.95, .2), p=(0, .1, 1), h='open'), L=dict(w=(.32, -.40, 1.06), f=(.2, -.95, .2), p=(0, .1, 1), h='open'))), (118, B(**bend(-6, -4, -10), R=hands_up, L=hands_up)), (150, sway(0, 0))])
     C['watch'] = (150, True, [(0, B(**bend(7, 5, -6, 0, 0, 0, 4), R=dict(w=(.40, -.33, 1.0), f=(.4, -.85, .3), h='claw'), L=dict(w=(.40, -.33, 1.0), f=(.4, -.85, .3), h='claw'))), (75, B(**bend(8, 6, -7, 0, 0, 0, -5), R=dict(w=(.40, -.33, 1.015), f=(.4, -.85, .3), h=('claw', 'open', .5)), L=dict(w=(.40, -.33, .99), f=(.4, -.85, .3), h='claw'))), (150, B(**bend(7, 5, -6, 0, 0, 0, 4), R=dict(w=(.40, -.33, 1.0), f=(.4, -.85, .3), h='claw'), L=dict(w=(.40, -.33, 1.0), f=(.4, -.85, .3), h='claw')))])
     return C
-def make(arm, J, ARM, HF, HP):
-    rig = Rig(arm, J, ARM, HF, HP); C = clips(); ad = arm.animation_data_create(); out = {}
+def make(arm, J, ARM, HF, HP, C=None):
+    rig = Rig(arm, J, ARM, HF, HP); C = C or clips(); ad = arm.animation_data_create(); out = {}
     for n, (L, loop, keys) in C.items():
-        act = bpy.data.actions.new(n); slot = act.slots.new('OBJECT', 'jester_rig'); act.use_fake_user = True; cb = act.layers.new('L').strips.new(type='KEYFRAME').channelbag(slot, ensure=True); prev = {}; tr = {}
+        act = bpy.data.actions.new(n); slot = act.slots.new('OBJECT', arm.name); act.use_fake_user = True; cb = act.layers.new('L').strips.new(type='KEYFRAME').channelbag(slot, ensure=True); prev = {}; tr = {}
         for fr, p in keys:
             q = rig.solve(p)
             for b, x in q.items():
