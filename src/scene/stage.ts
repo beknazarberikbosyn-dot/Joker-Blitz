@@ -21,7 +21,7 @@ export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
   props = new Map<string, THREE.Object3D>(); jesterGltf!: { scene: THREE.Group; animations: THREE.AnimationClip[] };
   key!: THREE.SpotLight; face!: THREE.SpotLight; rim!: THREE.SpotLight; throne!: THREE.SpotLight; candle!: THREE.PointLight; accent!: THREE.PointLight;
-  private composer!: EffectComposer; private bloom!: UnrealBloomPass; private grade!: ShaderPass; private flames!: THREE.InstancedMesh; private flamePos: { p: THREE.Vector3; s: number; o?: THREE.Object3D }[] = []; private dust!: THREE.Points; private rays: THREE.Mesh[] = []; private glass: THREE.MeshStandardMaterial[] = [];
+  private composer!: EffectComposer; private bloom!: UnrealBloomPass; private grade!: ShaderPass; private flames!: THREE.InstancedMesh; private flamePos: { p: THREE.Vector3; s: number; o?: THREE.Object3D }[] = []; private dust!: THREE.Points; private rays: THREE.Mesh[] = []; private chairs: THREE.Group[] = []; private jchair!: THREE.Group; private deco: { g: THREE.Group; f: number[] }[] = []; private faceAim = { p: new THREE.Vector3(1.35, 3.0, 0.1), t: new THREE.Vector3(0, 1.45, -2.95), a: 0.42, k: 1 }; private glass: THREE.MeshStandardMaterial[] = [];
   private level = { cool: 1, warm: 1, key: 1, face: 1, rim: 1, fade: 0, vign: 1 };
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -36,7 +36,7 @@ export class Stage {
     await Promise.race([settled, new Promise((r) => setTimeout(r, 20000))]);
     const pm = new THREE.PMREMGenerator(this.renderer); const hide = [this.dust, ...this.rays]; hide.forEach((o) => (o.visible = false)); const tm = this.renderer.toneMapping; this.renderer.toneMapping = THREE.NoToneMapping;
     this.scene.environment = pm.fromScene(this.scene, 0.02, 0.1, 40, { position: new THREE.Vector3(0, 1.5, -0.4) } as never).texture; this.renderer.toneMapping = tm; hide.forEach((o) => (o.visible = true)); pm.dispose(); this.scene.environmentIntensity = 0.95;
-    this.resize(); window.addEventListener('resize', () => this.resize()); progress(1);
+    this.resize(); window.addEventListener('resize', () => this.resize()); mgr.onProgress = () => {}; progress(1); // полоса загрузки исчезает, дальше ресурсы грузятся молча
   }
   prop(name: string): THREE.Group { const o = this.props.get(name); if (!o) throw new Error('no prop ' + name); const g = new THREE.Group(); g.name = name; g.add(o.clone(true)); return g; }
   private buildHall(root: THREE.Group) {
@@ -50,11 +50,23 @@ export class Stage {
   private buildProps(root: THREE.Group) {
     dress(root); for (const c of [...root.children]) { this.props.set(c.name, c); c.removeFromParent(); }
     const put = (n: string, x: number, y: number, z: number, ry = 0) => { const g = this.prop(n); g.position.set(x, y, z); g.rotation.y = ry; this.scene.add(g); return g; };
-    put('table_top', 0, 0, 0); put('table_base', 0, 0, 0); put('throne', 0, 0.51, -13.6); put('jester_chair', JESTER_POS.x, JESTER_POS.y, JESTER_POS.z);
-    for (let i = 1; i < 8; i++) if (i !== 4) { const a = (i * Math.PI) / 4; put('seat_chair', Math.sin(a) * 1.95, 0, Math.cos(a) * 1.95, a + Math.PI); }
-    for (const [x, z, r] of [[-0.98, -0.42, 0.3], [1.0, -0.5, 2.1]] as const) { const c = put('candles', x, TABLE_Y, z, r); c.updateMatrixWorld(true); c.traverse((o) => { if (o.name.startsWith('flame_')) this.flamePos.push({ p: o.getWorldPosition(new THREE.Vector3()), s: 0.05 }); }); }
-    put('goblet', 1.02, TABLE_Y, 0.30, 0.4); put('goblet', -0.55, TABLE_Y, -1.12, 1);
+    put('table_top', 0, 0, 0); put('table_base', 0, 0, 0); put('throne', 0, 0.51, -13.6); this.jchair = put('jester_chair', JESTER_POS.x, JESTER_POS.y, JESTER_POS.z);
+    for (let i = 1; i < 8; i++) if (i !== 4) { const a = (i * Math.PI) / 4; this.chairs.push(put('seat_chair', Math.sin(a) * 1.95, 0, Math.cos(a) * 1.95, a + Math.PI)); } const extra = put('seat_chair', 0, 0, -1.95); extra.visible = false; this.chairs.push(extra);
+    for (const [x, z, r] of [[-0.98, -0.42, 0.3], [1.0, -0.5, 2.1]] as const) { const c = put('candles', x, TABLE_Y, z, r), f: number[] = []; this.deco.push({ g: c, f }); c.updateMatrixWorld(true); c.traverse((o) => { if (o.name.startsWith('flame_')) f.push(this.flamePos.length); if (o.name.startsWith('flame_')) this.flamePos.push({ p: o.getWorldPosition(new THREE.Vector3()), s: 0.05 }); }); }
+    for (const g of [put('goblet', 1.02, TABLE_Y, 0.30, 0.4), put('goblet', -0.55, TABLE_Y, -1.12, 1)]) this.deco.push({ g, f: [] });
   }
+  /** null: дуэль с Джестером. Иначе стулья занимают места игроков (углы вокруг стола), остальные убраны, свет накрывает всех сидящих */
+  party(angles: number[] | null, clear = false) {
+    this.jchair.visible = !angles; const own = [1, 2, 3, 5, 6, 7].map((i) => (i * Math.PI) / 4);
+    this.chairs.forEach((c, i) => { const a = angles ? angles[i] : own[i] === undefined ? undefined : Math.PI - own[i]!; c.visible = a !== undefined; if (a !== undefined) { const r = angles ? 1.86 : 1.95; c.position.set(Math.sin(a) * r, 0, -Math.cos(a) * r); c.rotation.set(0, -a, 0); } });
+    const m = new THREE.Matrix4(); for (const d of this.deco) { d.g.visible = !clear; for (const i of d.f) { const f = this.flamePos[i]!, s = clear ? 0.0001 : f.s; this.flames.setMatrixAt(i, m.makeScale(s, s, s).setPosition(f.p)); } } this.flames.instanceMatrix.needsUpdate = true;
+    const wide = angles ? Math.max(0, ...angles.map(Math.abs)) : 0; this.light(angles ? [[0.75, 3.7, 1.15], [0, 1.05, -1.75 + Math.min(1.1, wide * 0.62)], 0.50 + Math.min(0.42, wide * 0.30), 1.45 + wide * 0.35] : null);
+  }
+  /** куда светит лицевой прожектор; null возвращает его на Джестера */
+  light(o: [[number, number, number], [number, number, number], number, number] | null) { const F = this.faceAim; this.face.position.copy(o ? new THREE.Vector3(...o[0]) : F.p); this.face.target.position.copy(o ? new THREE.Vector3(...o[1]) : F.t); this.face.angle = o ? o[2] : F.a; F.k = o ? o[3] : 1; this.face.shadow.camera.updateProjectionMatrix(); }
+  /** стулья под финальной сценой у трона */
+  court(at: { p: THREE.Vector3; ry: number }[], jester: { p: THREE.Vector3; ry: number } | null) { this.chairs.forEach((c, i) => { const q = at[i]; c.visible = !!q; if (q) { c.position.copy(q.p); c.rotation.set(0, q.ry, 0); } }); this.jchair.visible = !!jester; if (jester) { this.jchair.position.copy(jester.p); this.jchair.rotation.set(0, jester.ry, 0); } }
+  duel() { this.jchair.position.copy(JESTER_POS); this.jchair.rotation.set(0, 0, 0); this.party(null); }
   private lights() {
     const spot = (c: string, i: number, p: [number, number, number], t: [number, number, number], ang: number, pen: number, sh = 0) => { const l = new THREE.SpotLight(c, i, 0, ang, pen, 2); l.position.set(...p); l.target.position.set(...t); if (sh) { l.castShadow = true; l.shadow.mapSize.set(sh, sh); l.shadow.camera.near = 0.5; l.shadow.camera.far = 9; l.shadow.bias = -0.0004; l.shadow.normalBias = 0.012; l.shadow.radius = 5; } this.scene.add(l, l.target); return l; };
     this.key = spot('#ffd09a', KEY, [0.35, 4.3, 0.5], [0, 0.78, 0.05], 0.56, 0.75, 2048);
@@ -102,11 +114,13 @@ export class Stage {
   }
   /** в меню ключевой свет уходит вбок: блик не бьёт в камеру, тени от карт длиннее */
   menuLight(on: boolean, d = 0.01) { const a = this.key.position.clone(), b = on ? new THREE.Vector3(0.95, 2.9, -2.5) : new THREE.Vector3(0.35, 4.3, 0.5), t = this.key.target.position, t0 = t.clone(), t1 = new THREE.Vector3(on ? 0.45 : 0, 0.78, 0.05); return tw.run(d, (k) => { this.key.position.lerpVectors(a, b, k); t.lerpVectors(t0, t1, k); }, ease.sine, 0, 'menuLight'); }
+  /** отменённые на полпути твины не должны оставить экран тёмным */
+  level0() { this.level.fade = this.level.fade > 0.98 ? 1 : 0; this.accent.intensity = 0; }
   fade(to: number, d = 0.8) { const a = this.level.fade; return tw.run(d, (k) => { this.level.fade = lerp(a, to, k); }, ease.sine, 0, 'fade'); }
   flash(color: string, power: number, d: number, pos = new THREE.Vector3(0, 1.4, -0.2)) { this.accent.color.set(color); this.accent.position.copy(pos); return tw.run(d, (k) => { this.accent.intensity = power * (1 - k) * Math.min(1, k * 12); }, ease.lin, 0, 'flash'); }
   render(dt: number) {
     hallLight.time.value += dt; const t = hallLight.time.value, fl = 1 + 0.05 * Math.sin(t * 8.3) + 0.04 * Math.sin(t * 13.1 + 1), L = this.level;
-    hallLight.cool.value = L.cool; hallLight.warm.value = L.warm; this.key.intensity = KEY * L.key * (0.985 + 0.015 * fl); this.face.intensity = FACE * L.face; this.rim.intensity = 95 * L.rim; this.throne.intensity = 70 * L.warm; this.candle.intensity = 0.45 * fl * L.warm; (this.candle.userData.pair as THREE.PointLight).intensity = 0.45 * (2 - fl) * L.warm; for (const g of this.glass) g.emissiveIntensity = 1.5 * (0.25 + 0.75 * L.cool);
+    hallLight.cool.value = L.cool; hallLight.warm.value = L.warm; this.key.intensity = KEY * L.key * (0.985 + 0.015 * fl); this.face.intensity = FACE * L.face * this.faceAim.k; this.rim.intensity = 95 * L.rim; this.throne.intensity = 70 * L.warm; this.candle.intensity = 0.45 * fl * L.warm; (this.candle.userData.pair as THREE.PointLight).intensity = 0.45 * (2 - fl) * L.warm; for (const g of this.glass) g.emissiveIntensity = 1.5 * (0.25 + 0.75 * L.cool);
     this.grade.uniforms.fade!.value = L.fade; this.grade.uniforms.vign!.value = L.vign; this.grade.uniforms.t!.value = t % 10; this.composer.render(dt);
   }
 }

@@ -7,7 +7,7 @@ export interface Quest { id: QuestId; need: number; have: number; done: boolean 
 export interface Effects { shield: number; lock: number; antijoker: boolean; slow: boolean; luck: boolean; discount: boolean; skip: boolean; guard: boolean }
 export interface PublicPlayer { id: string; name: string; bot: boolean; coins: number; cards: number; hand: Card[] | null; fx: Effects; tokens: number; tickets: number; quests: Quest[]; king: boolean; royalReady: boolean; connected: boolean; weight: number }
 export type Phase = 'deal' | 'turn' | 'resolve' | 'arming' | 'reaction' | 'slot' | 'drum' | 'over';
-export interface View { me: string; phase: Phase; stage: 1 | 2 | 3; stageLeft: number; totalLeft: number; turn: string; turnLeft: number; round: number; deck: number; discard: Card | null; players: PublicPlayer[]; cooldowns: Partial<Record<ItemId, number>> }
+export interface View { me: string; phase: Phase; stage: 1 | 2 | 3; stageLeft: number; totalLeft: number; turn: string; turnLeft: number; round: number; deck: number; discard: Card | null; players: PublicPlayer[]; cooldowns: Partial<Record<ItemId, number>>; turnMs: number; stageMs: number }
 export type SlotOutcome = 'crown' | 'four' | 'three' | 'pair' | 'none';
 export type GameEvent =
   | { t: 'start' } | { t: 'deal'; player: string; cards: Card[] | null; count: number }
@@ -37,5 +37,5 @@ export type GameEvent =
   | { t: 'end'; winner: string };
 export type Command =
   | { c: 'draw' } | { c: 'play'; card: number; target?: string } | { c: 'joker'; card: number } | { c: 'discard'; card: number }
-  | { c: 'buy'; item: ItemId; target?: string } | { c: 'pass' } | { c: 'react' } | { c: 'royal'; target?: string } | { c: 'leave' };
+  | { c: 'buy'; item: ItemId; target?: string } | { c: 'pass' } | { c: 'react'; ms?: number } | { c: 'royal'; target?: string } | { c: 'leave' };
 export type Result = { ok: true } | { ok: false; why: string };

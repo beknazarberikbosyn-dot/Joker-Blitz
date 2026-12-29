@@ -1,6 +1,7 @@
 import { CONFIG, type MatchLength } from './config';
-import { ITEMS, POWER, QUESTS, SUITS, cardName, describe, isJoker, itemById, makeDeck, needsTarget, shortName, slotOutcome } from './cards';
+import { POWER, QUESTS, SUITS, cardName, describe, isJoker, itemById, makeDeck, needsTarget, shortName, slotOutcome } from './cards';
 import { Rng } from './rng';
+import { priceOf, shopCheck } from './shop';
 import type { Card, Command, Effects, GameEvent, ItemId, Phase, PublicPlayer, Quest, QuestId, Result, SlotOutcome, Sym, View } from './types';
 
 interface Player {
@@ -21,9 +22,10 @@ export class MatchServer {
   readonly rng: Rng; readonly stages: [number, number, number];
   private listeners = new Map<string, Listener[]>();
   private until = 0; private turnEnd = 0; private pressed = new Map<string, number>(); private pressRaw = new Map<string, number>(); private penalty = new Map<string, number>(); private openAt = 0; private nextId = 0;
-  private slotState: { player: string; outcome: SlotOutcome; delta: number } | null = null; private resumeLeft = 0; private started = false; private drumWinner = '';
+  private slotState: { player: string; outcome: SlotOutcome; delta: number } | null = null; private resumeLeft = 0; private started = false; private drumWinner = ''; private readonly turnMs: number; private readonly lag: number;
 
-  constructor(players: { id: string; name: string; bot?: boolean }[], opts: { seed?: number; length?: MatchLength } = {}) {
+  constructor(players: { id: string; name: string; bot?: boolean }[], opts: { seed?: number; length?: MatchLength; turnMs?: number; /** сколько ждать опоздавшие по сети нажатия кнопки */ lag?: number } = {}) {
+    this.turnMs = opts.turnMs ?? CONFIG.turnMs; this.lag = opts.lag ?? 0;
     if (players.length < 2 || players.length > 8) throw new Error('В игре участвуют от 2 до 8 игроков');
     const names = players.map((p) => p.name.toUpperCase());
     if (new Set(names).size !== names.length) throw new Error('Никнеймы должны быть уникальными');
@@ -44,7 +46,7 @@ export class MatchServer {
     const pub = (p: Player): PublicPlayer => ({ id: p.id, name: p.name, bot: p.bot, coins: p.coins, cards: p.hand.length, hand: p.id === me ? [...p.hand] : null, fx: { ...p.fx }, tokens: p.tokens, tickets: p.tickets, quests: p.id === me ? p.quests.map((q) => ({ ...q })) : [], king: this.king === p.id, royalReady: this.king === p.id && !p.royalUsed, connected: p.connected, weight: this.weight(p) });
     const mine = this.players.find((p) => p.id === me), cds: View['cooldowns'] = {};
     if (mine) for (const k of Object.keys(mine.cooldown) as ItemId[]) { const l = mine.cooldown[k]! - mine.turns; if (l > 0) cds[k] = l; }
-    return { me, phase: this.phase, stage: this.stage, stageLeft: Math.max(0, ends[this.stage - 1]! - this.now), totalLeft: Math.max(0, ends[2]! - this.now), turn: cur?.id ?? '', turnLeft: this.phase === 'turn' ? Math.max(0, this.turnEnd - this.now) : 0, round: this.round, deck: this.deck.length, discard: this.pile.at(-1) ?? null, players: this.players.map(pub), cooldowns: cds };
+    return { me, phase: this.phase, stage: this.stage, stageLeft: Math.max(0, ends[this.stage - 1]! - this.now), totalLeft: Math.max(0, ends[2]! - this.now), turn: cur?.id ?? '', turnLeft: this.phase === 'turn' ? Math.max(0, this.turnEnd - this.now) : 0, round: this.round, deck: this.deck.length, discard: this.pile.at(-1) ?? null, players: this.players.map(pub), cooldowns: cds, turnMs: this.turnMs, stageMs: T[this.stage - 1]! };
   }
   get(id: string) { return this.players.find((p) => p.id === id)!; }
   private alive() { return this.players.filter((p) => p.connected); }
@@ -87,7 +89,7 @@ export class MatchServer {
       p.turns++;
       if (p.fx.lock > 0 && --p.fx.lock === 0) this.emit({ t: 'fx', player: p.id, fx: 'lock', on: false });
       if (p.fx.skip) { p.fx.skip = false; this.phase = 'resolve'; this.until = this.now + 1500; this.emit({ t: 'skip', player: p.id }); return; }
-      this.phase = 'turn'; this.turnEnd = this.now + CONFIG.turnMs; this.emit({ t: 'turn', player: p.id }); return;
+      this.phase = 'turn'; this.turnEnd = this.now + this.turnMs; this.emit({ t: 'turn', player: p.id }); return;
     }
   }
   private newRound() {
@@ -106,7 +108,7 @@ export class MatchServer {
     const p = this.get(pid);
     if (!p || !p.connected || this.phase === 'over') return no('Матч недоступен');
     if (cmd.c === 'leave') return this.leave(p);
-    if (cmd.c === 'react') return this.react(p);
+    if (cmd.c === 'react') return this.react(p, cmd.ms);
     if (this.phase !== 'turn' || this.players[this.turnIdx] !== p) return no('Сейчас не ваш ход');
     const card = 'card' in cmd ? p.hand.find((c) => c.id === cmd.card) : undefined;
     if ('card' in cmd && !card) return no('Этой карты нет на руке');
@@ -199,19 +201,8 @@ export class MatchServer {
   private giveCrown(p: Player, reason: 'slot' | 'theft' | 'drum') { const from = this.king; if (from === p.id && reason !== 'drum') return; this.king = p.id; if (from !== p.id) { p.royalUsed = false; if (from) this.get(from).fx.guard = false; } this.emit({ t: 'crown', to: p.id, from: from === p.id ? null : from, reason }); }
 
   // ---------------------------------------------------------------- магазин
-  price(p: { fx: Effects }, id: ItemId) { return Math.round(itemById(id).price * (p.fx.discount ? 0.5 : 1)); }
-  canBuy(pid: string, id: ItemId): Result {
-    const p = this.get(pid), it = ITEMS.find((i) => i.id === id); if (!it) return no('Нет такого товара');
-    if (this.stage === 3) return no('В финале магазин закрыт');
-    if (it.group === 'royal' && this.king !== pid) return no('Только для короля');
-    const fx = p.fx, busy: Partial<Record<ItemId, boolean>> = { shield: fx.shield > 0, lock: fx.lock > 0, antijoker: fx.antijoker, luck: fx.luck, guard: fx.guard, slow: this.alive().every((x) => x.id === pid || x.fx.slow) };
-    if (busy[id]) return no('Эффект ещё действует');
-    if (id === 'ticket' && p.tickets >= CONFIG.ticketMax) return no('Не больше 3 билетов');
-    if ((p.cooldown[id] ?? 0) > p.turns) return no(`Снова через ходов: ${p.cooldown[id]! - p.turns}`);
-    if (id === 'reshuffle' && !p.hand.length) return no('Нет карт для замены');
-    if (p.coins < this.price(p, id)) return no('Не хватает монет');
-    return OK;
-  }
+  price(p: { fx: Effects }, id: ItemId) { return priceOf(p.fx, id); }
+  canBuy(pid: string, id: ItemId): Result { return shopCheck(this.view(pid), id); }
   private buy(p: Player, id: ItemId, t: Player | null): Result {
     const can = this.canBuy(p.id, id); if (!can.ok) return can; const it = itemById(id); if (it.target && !t) return no('Нет цели');
     const cost = this.price(p, id); if (p.fx.discount) p.fx.discount = false; p.cooldown[id] = p.turns + CONFIG.itemCooldownTurns;
@@ -231,18 +222,20 @@ export class MatchServer {
   }
 
   // ---------------------------------------------------------------- джокер, реакция, суперигра
-  private react(p: Player): Result {
-    if (this.phase === 'arming') { if (this.penalty.has(p.id)) return no('Рано!'); this.penalty.set(p.id, CONFIG.reaction.falseStart); this.emit({ t: 'falseStart', player: p.id }); return no('Рано!'); }
+  /** ms: время реакции по часам игрока. Сервер принимает его только в пределах сетевой задержки; отрицательное значит «нажал до сигнала» */
+  private react(p: Player, ms?: number): Result {
+    if (this.phase === 'arming' || (this.phase === 'reaction' && ms !== undefined && ms < 0)) { if (this.penalty.has(p.id)) return no('Рано!'); this.penalty.set(p.id, CONFIG.reaction.falseStart); this.emit({ t: 'falseStart', player: p.id }); return no('Рано!'); }
     if (this.phase !== 'reaction') return no('Кнопка неактивна');
     if (this.pressed.has(p.id)) return no('Уже нажато');
     // побеждает время регистрации на сервере, а не анимация у клиента
-    this.pressed.set(p.id, this.now + (this.penalty.get(p.id) ?? 0)); this.pressRaw.set(p.id, this.now - this.openAt + (this.penalty.get(p.id) ?? 0)); this.emit({ t: 'press', player: p.id }); return OK;
+    const raw = this.now - this.openAt, own = ms === undefined || !this.lag ? raw : Math.min(raw, Math.max(ms, raw - 2 * this.lag, 0)), t = own + (this.penalty.get(p.id) ?? 0);
+    this.pressed.set(p.id, this.openAt + t); this.pressRaw.set(p.id, t); this.emit({ t: 'press', player: p.id }); return OK;
   }
   private checkReaction() {
     const best = [...this.pressed].sort((a, b) => a[1] - b[1])[0];
-    if (best && best[1] <= this.now) {
+    if (best && (best[1] + this.lag <= this.now || this.pressed.size === this.alive().length && best[1] <= this.now)) {
       const p = this.get(best[0]); this.emit({ t: 'reactionResult', winner: p.id, ms: Object.fromEntries(this.pressRaw) }); this.quest(p, 'react', 1); this.token(p, 1, 'Победа в реакции'); this.spin(p);
-    } else if (this.now >= this.openAt + CONFIG.reaction.window) { this.emit({ t: 'reactionResult', winner: null, ms: {} }); this.resumeTurn(); }
+    } else if (this.now >= this.openAt + CONFIG.reaction.window + this.lag) { this.emit({ t: 'reactionResult', winner: null, ms: {} }); this.resumeTurn(); }
   }
   rollReels(): Sym[] {
     const r = this.rng, o = CONFIG.slot.odds, out = r.weighted(Object.entries(o) as [SlotOutcome, number][]), s = r.shuffle([...SUITS]);
@@ -261,6 +254,7 @@ export class MatchServer {
   private finishSlot() {
     const { player, outcome, delta } = this.slotState!, p = this.get(player); this.slotState = null; p.fx.luck = false; let saved = false;
     if (outcome === 'none' && p.fx.antijoker) { p.fx.antijoker = false; saved = true; }
+    if (!p.connected) { this.emit({ t: 'slotEnd', player, outcome: 'pair', delta: 0, saved: false }); this.resumeTurn(); return; } // победитель вышел, пока крутились барабаны
     this.emit({ t: 'slotEnd', player, outcome, delta: saved ? 0 : delta, saved });
     if (saved) this.emit({ t: 'blocked', player, by: 'antijoker' }); else if (delta) this.coins(p, delta, 'JOKER SLOT');
     if (outcome === 'crown') { if (this.king === p.id) this.coins(p, CONFIG.slot.four, 'Корона уже твоя'); else this.giveCrown(p, 'slot'); } // действующему королю вместо второй короны монеты
@@ -272,8 +266,9 @@ export class MatchServer {
 
   // ---------------------------------------------------------------- финал
   private leave(p: Player): Result {
-    p.connected = false; this.pile.push(...p.hand); p.hand = []; if (this.king === p.id) this.king = null; this.emit({ t: 'leave', player: p.id });
-    const rest = this.alive(); if (rest.length === 1) { this.drumWinner = rest[0]!.id; this.finish(); } else if (this.phase === 'turn' && this.players[this.turnIdx] === p) this.endTurn(); return OK;
+    p.connected = false; this.pile.push(...p.hand); p.hand = []; this.pressed.delete(p.id); this.pressRaw.delete(p.id); this.penalty.delete(p.id); if (this.king === p.id) this.king = null; this.emit({ t: 'leave', player: p.id });
+    const rest = this.alive(); if (this.phase === 'drum' || !rest.length) return OK; // барабан уже решил исход
+    if (rest.length === 1) { this.drumWinner = rest[0]!.id; this.finish(); } else if (this.phase === 'turn' && this.players[this.turnIdx] === p) this.endTurn(); return OK;
   }
   private royalDrum() {
     const a = this.alive(), w = this.rng.weighted(a.map((p) => [p, this.weight(p)] as [Player, number])); this.drumWinner = w.id; this.phase = 'drum'; this.until = this.now + CONFIG.drum.ms;

@@ -17,6 +17,8 @@ export class Hand {
   }
   dim(on: boolean) { this.low = on ? 1 : 0; }
   async add(card: Card, from: THREE.Vector3, q: THREE.Quaternion, delay = 0) { const c = new CardMesh(card); c.position.copy(from); c.quaternion.copy(q); c.mesh.castShadow = false; this.stage.scene.add(c); this.cards.push(c); c.userData.fly = true; const n = this.cards.length, [p, r, s] = this.slot(n - 1, n, c); await c.fly(p, r, { d: 0.7, arc: 0.16, delay, scale: s, e: ease.io }); c.userData.fly = false; this.snd.card(0.5); }
+  /** карта сразу на месте, без полёта */
+  put(card: Card) { const c = new CardMesh(card); c.mesh.castShadow = false; this.stage.scene.add(c); this.cards.push(c); const [p, q, s] = this.slot(this.cards.length - 1, this.cards.length, c); c.position.copy(p); c.quaternion.copy(q); c.scale.setScalar(s); }
   take(id: number): CardMesh | null { const i = this.cards.findIndex((c) => c.card?.id === id); if (i < 0) return null; const c = this.cards.splice(i, 1)[0]!; c.mesh.castShadow = true; if (this.hover === c) this.hover = null; if (this.selected === c) this.selected = null; return c; }
   pick(ndc: THREE.Vector2) { if (!this.enabled) return null; this.ray.setFromCamera(ndc, this.stage.camera); const h = this.ray.intersectObjects(this.cards.filter((c) => !c.userData.fly).map((c) => c.mesh), false)[0]; return h ? (h.object.parent as CardMesh) : null; }
   setHover(c: CardMesh | null) { if (c !== this.hover) { this.hover = c; if (c) this.snd.hover(); } }
