@@ -4,8 +4,9 @@ import { createRoom, joinRoom, type Room } from './net/room';
 import type { Lobby, Params, Pose } from './net/protocol';
 import { Avatar, loadSkins } from './scene/avatar';
 import { CAM, decodeGaze, encodeGaze, lobbyAngles, matchAngles, spot } from './scene/seats';
+import { setEdition, type Edition } from './edition';
 import { settings, setSetting } from './settings';
-import { EMOTES, type Emote, type Skin } from './skins';
+import { EMOTES, SKINS, type Emote, type Skin } from './skins';
 import { clamp, esc } from './util';
 import * as THREE from 'three';
 
@@ -33,9 +34,9 @@ export class Party {
     try {
       [, r] = await Promise.all([loadSkins().catch(() => { throw new Error('Не загрузились персонажи. Проверь интернет и попробуй ещё раз.'); }), open().then((x) => (r = x))]); const G = r.guest;
       G.on = { lobby: (l) => this.refresh(l), start: (l, v) => void this.begin(l, v), event: (e, v) => { if (this.ready) this.g.event(e, v); else this.queue.push([e, v]); }, resync: (v) => { this.queue = []; if (this.scene === 'match') this.g.restore(v); else if (v.phase !== 'over') void this.begin(G.lobby, v); }, emote: (id, e) => this.shown(id, e), pose: (id, p2) => { this.poses.set(id, p2); this.apply(id); }, note: (t) => { if (this.scene === 'lobby') this.g.ui.room.note(t); }, refuse: (w) => this.g.refused(w), link: (s) => this.g.ui.link(s === 'lost' ? 'Связь потеряна, возвращаемся за стол…' : ''), closed: (w) => this.closed(w) };
-      const l = await G.join(settings.name, settings.skin); this.room = r; const u = new URL(location.href); if (u.searchParams.has('join')) { u.searchParams.delete('join'); history.replaceState(null, '', u); }
+      const l = await G.join(settings.name, settings.skin); this.room = r; const u = new URL(location.href); if (u.searchParams.has('join')) { u.searchParams.delete('join'); u.searchParams.delete('edition'); history.replaceState(null, '', u); }
       const v = G.hasView ? G.view() : null; if (v && l.phase === 'match') await this.begin(l, v); else await this.toLobby();
-    } catch (e) { (r as Room | null)?.close(); this.room = null; throw e; }
+    } catch (e) { const c = (r as Room | null)?.code, ed = (e as { ed?: Edition }).ed; (r as Room | null)?.close(); this.room = null; if (c && ed) { setEdition(ed, c); await new Promise(() => {}); } throw e; } // комната в другом оформлении: переключаемся и заходим снова
   }
   private closed(why: string) { this.g.ui.link(''); this.room?.close(); this.room = null; this.fate = why; if (this.scene !== 'court') void this.g.quit().then(() => this.g.ui.notice('Комната закрыта', why)); }
   /** полностью покинуть комнату */
@@ -62,7 +63,7 @@ export class Party {
   private async begin(l: Lobby, v: View) {
     const g = this.g, id = ++this.gen; this.ready = false; this.queue = []; g.ui.room.hide(); g.ui.emotes('off'); await g.fadeOut(0.5); if (id !== this.gen || !this.room) return; let kept = this.queue; const fresh = this.guest!.view(); if (fresh.round) { v = fresh; kept = []; } this.clear(); this.queue = kept; g.wipe(); this.scene = 'match'; g.jester.root.visible = false;
     const i = v.players.findIndex((p) => p.id === this.me), order = [...v.players.slice(i), ...v.players.slice(0, i)], foes = order.slice(1), at = matchAngles(foes.length).map((a) => spot(a)); this.seats = order.map((p) => p.id); this.spots = [CAM.clone(), ...at.map((s) => s.pos)]; this.skins = new Map(l.members.map((m) => [m.id, m.skin]));
-    foes.forEach((p, k) => { if (!p.connected) return; const a = new Avatar(g.stage, g.snd, this.skins.get(p.id) ?? 'peasant'); a.place(at[k]!.pos, at[k]!.ry); a.gear(foes.length < 6); this.avatars.set(p.id, a); }); this.watchers(CAM);
+    foes.forEach((p, k) => { if (!p.connected) return; const a = new Avatar(g.stage, g.snd, this.skins.get(p.id) ?? SKINS[SKINS.length - 1]![0]); a.place(at[k]!.pos, at[k]!.ry); a.gear(foes.length < 6); this.avatars.set(p.id, a); }); this.watchers(CAM);
     g.stage.party(matchAngles(foes.length), foes.length > 2); g.table.layout(foes.map((p, k) => ({ side: g.side(p.id), btn: at[k]!.btn, coin: at[k]!.coin }))); g.rig.sit(); g.rig.wide = g.stage.camera.aspect < 1.2 && foes.length > 1 ? 10 : foes.length > 4 ? 9 : foes.length > 2 ? 3 : 0; g.deal(this.guest!, v); g.ui.emotes('game'); this.refresh(l);
     this.ready = true; for (const [e, w] of this.queue.splice(0)) g.event(e, w); void g.stage.fade(0, 0.7);
   }
@@ -70,7 +71,7 @@ export class Party {
   at(ndc: THREE.Vector2) { const c = this.g.stage.camera, k = c.aspect; let best = '', d = 0.16; for (const [id, a] of this.avatars) { const h = a.head(); for (const y of [0, -0.25, -0.45]) { const p = h.clone().add(v3(0, y, 0)).project(c); if (p.z > 1) continue; const q = Math.hypot((p.x - ndc.x) * k, p.y - ndc.y); if (q < d) { d = q; best = id; } } } return best; }
   bearing(id: string) { const p = this.spots[this.seats.indexOf(id)]; return p ? Math.atan2(p.x, CAM.z - p.z) : 0; }
   actor(id: string) { return this.avatars.get(id) ?? null; }
-  skin(id: string): Skin { return this.skins.get(id) ?? 'king'; }
+  skin(id: string): Skin { return this.skins.get(id) ?? SKINS[0]![0]; }
   gone(id: string) { this.avatars.get(id)?.dispose(); this.avatars.delete(id); }
   /** под затемнением: все, кого видно в финале */
   court(winner: string): { win: Avatar; rest: Avatar[] } {

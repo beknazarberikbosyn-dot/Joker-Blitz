@@ -7,9 +7,12 @@ import { setSetting, settings, type Settings } from '../settings';
 import { el, ease, esc, tw } from '../util';
 import type { Sound } from '../audio/audio';
 import { doodle, type Page } from './doodles';
-import { COIN, CROWN, EMOTE_ICON, FX, ICON } from './icons';
+import { CASTLE, COIN, CROWN, EMOTE_ICON, FIR, FX, ICON } from './icons';
 import { LobbyUI, emoteBar } from './lobby';
+import { by, setEdition } from '../edition';
 import { SKINS, type Emote } from '../skins';
+
+const LOGO = by('./logo.webp', './logo-xmas.webp');
 
 const STAGE = { 1: ['I', 'BLITZ START'], 2: ['II', 'JOKER RUSH'], 3: ['III', 'ROYAL SHOWDOWN'] } as const;
 const mmss = (ms: number) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -20,12 +23,13 @@ export class UI {
   root = document.getElementById('ui')!; h!: Handlers; private $ = <T extends HTMLElement>(q: string) => this.root.querySelector<T>(q)!; private coins: Record<string, number> = {}; private modal: HTMLElement | null = null; shopOpen = false; private typing = 0; room: LobbyUI; /** кто сейчас без связи */ offline = new Set<string>(); private aimed: ((id: string | null) => void) | null = null;
   constructor(private snd: Sound) {
     this.root.innerHTML = `
-      <div class="load"><div class="load-in"><img src="./logo.webp" alt="Joker Blitz" width="520" height="314"><div class="bar"><i></i></div><p>Зажигаем свечи…</p></div></div>
-      <nav class="menu" hidden><img class="logo" src="./logo.webp" alt="Joker Blitz" width="1280" height="772">
-        <button data-m="start"><b>Начать игру с Джокером</b><small>Один на один против Джестера</small></button>
+      <div class="load"><div class="load-in"><img src="${LOGO}" alt="Joker Blitz" width="520" height="314"><div class="bar"><i></i></div><p>${by('Зажигаем свечи…', 'Наряжаем ёлку…')}</p></div></div>
+      <nav class="menu" hidden><img class="logo" src="${LOGO}" alt="Joker Blitz" width="1280" height="772">
+        <button data-m="start"><b>Начать игру с Джокером</b><small>${by('Один на один против Джестера', 'Джестер гостит у Санты и ждёт тебя')}</small></button>
         <button data-m="create"><b>Создать игру</b><small>Стол для друзей, от 2 до 8 игроков</small></button>
         <button data-m="join"><b>Присоединиться к игре</b><small>По коду от хозяина комнаты</small></button>
-        <button data-m="settings"><b>Настройки</b></button><p class="ver">Бета 0.2</p></nav>
+        <button data-m="edition" class="edition">${by(FIR, CASTLE)}<span><b>${by('Christmas Edition', 'Классическая версия')}</b><small>${by('Дом Санты, новые герои и карты', 'Вернуться в тронный зал')}</small></span></button>
+        <button data-m="settings"><b>Настройки</b></button><p class="ver">Бета 0.3</p></nav>
       <section class="hud" hidden>
         <header class="stage"><span class="st-n"></span><div><b class="st-t"></b><div class="bar"><i></i></div></div><time></time></header>
         <div class="corner"><button data-a="rules" title="Правила">?</button><button data-a="pause" title="Пауза и настройки (Esc)">II</button></div>
@@ -51,7 +55,7 @@ export class UI {
   /** панель жестов: в лобби по центру снизу, в игре над своей табличкой */
   emotes(where: 'off' | 'lobby' | 'game') { this.$('.emotes').dataset.w = where; }
   link(text: string) { const l = this.$('.link'); l.hidden = !text; l.textContent = text; }
-  onMenu(start: () => void) { this.$('[data-m=create]').addEventListener('click', () => this.room.create()); this.$('[data-m=join]').addEventListener('click', () => this.room.join()); this.$('[data-m=start]').addEventListener('click', start); this.$('[data-m=settings]').addEventListener('click', () => this.settings(false)); }
+  onMenu(start: () => void) { this.$('[data-m=create]').addEventListener('click', () => this.room.create()); this.$('[data-m=join]').addEventListener('click', () => this.room.join()); this.$('[data-m=start]').addEventListener('click', start); this.$('[data-m=edition]').addEventListener('click', () => setEdition(by('xmas', 'classic'))); this.$('[data-m=settings]').addEventListener('click', () => this.settings(false)); }
   menu(on: boolean) { const m = this.$('.menu'); if (on) { m.hidden = false; requestAnimationFrame(() => m.classList.add('in')); } else { m.classList.remove('in'); setTimeout(() => { m.hidden = true; }, 700); } }
   hud(on: boolean) { this.$('.hud').hidden = !on; if (on) { this.$('.feed').innerHTML = ''; this.$('.foes').innerHTML = ''; this.coins = {}; for (const q of ['.toast', '.banner', '.quip']) this.$(q).classList.remove('in'); } else { this.shop(false); this.tip(null); this.reactAt(null); this.aimDone(null); } }
 
@@ -137,6 +141,6 @@ export class UI {
     this.h.pause(true); const row = (a: string, b: string) => `<tr><td>${a}</td><td>${b}</td></tr>`; const m = this.open(`<h2>Правила</h2><div class="scroll"><p>Каждый ход одно действие: взять карту, сыграть одну обычную карту, купить бонус или передать ход. На руке не больше 8 карт. Джокер ход не тратит.</p><h3>Масти</h3><table>${row('♠ Пики', '2–10 отнимают 5–45 монет, В замедляет кнопку, Д −80, К −100 и карта, Т крадёт 150')}${row('♥ Червы', '2–5 возвращают потери, 6–10 щит, В замок на карты, Д и К щиты с лечением, Т двойной щит и лечение')}${row('♦ Бубны', '2–10 дают 10–70 монет, В 40 и скидка 50%, Д 100, К 150, Т 250')}${row('♣ Крести', '2–5 подсмотреть, 6–8 обмен картой, 9–10 сброс карты, В пропуск хода, Д кража карты, К сброс двух, Т кража короны')}</table><h3>Жесты и взгляд</h3><p>Потяни пустое место мышью или пальцем, чтобы повернуть голову, либо зажми Q и E. A, D, W, S наклоняют тело, R возвращает взгляд на стол. Кнопки с жестами (клавиши от Z до запятой) видят все за столом.</p><h3>JOKER SLOT</h3><table>${row('J J J J', 'Корона')}${row('4 одной масти', '+500')}${row('3 одной масти', '+200')}${row('Пара, две пары, три джокера', '0')}${row('Нет совпадений', '−100')}</table><h3>Королевский барабан</h3><p>Шанс каждого имени: 10 долей, +5 за королевский билет, +1 за жетон, +5 за корону. Жетоны дают задания, победа в реакции, выигрыш в суперигре и три карты одной масти подряд.</p></div><div class="foot"><button data-x="ok" class="pri">Вернуться к игре</button></div>`); m.querySelector<HTMLButtonElement>('[data-x=ok]')!.onclick = () => this.close();
   }
   result(win: boolean, name: string, v: View, cb: (a: 'again' | 'menu') => void, party = false) {
-    const m = this.open(`<div class="cr">${CROWN}</div><h2>${win ? 'Да здравствует король!' : party ? `Корону забирает ${esc(name)}` : 'Корона у Джестера'}</h2><p>Барабан остановился на имени <b>${esc(name)}</b>.</p><div class="scroll2"><table>${[...v.players].sort((a, b) => Number(b.king) - Number(a.king) || b.coins - a.coins).map((p) => `<tr class="${p.id === v.me ? 'my' : ''}"><td>${esc(p.name)}${p.connected ? '' : ' (вышел)'}</td><td>${p.coins} монет</td><td>жетонов: ${p.tokens}</td></tr>`).join('')}</table></div><div class="foot"><button data-x="menu">В меню</button><button data-x="again" class="pri">${party ? 'Вернуться в лобби' : 'Ещё партию'}</button></div>`, 'res'); m.querySelectorAll<HTMLButtonElement>('[data-x]').forEach((b) => (b.onclick = () => { m.hidden = true; this.modal = null; cb(b.dataset.x as 'menu'); }));
+    const m = this.open(`<div class="cr">${CROWN}</div><h2>${win ? by('Да здравствует король!', 'Да здравствует рождественский король!') : party ? `Корону забирает ${esc(name)}` : by('Корона у Джестера', 'Рождество у Джестера')}</h2><p>Барабан остановился на имени <b>${esc(name)}</b>.</p><div class="scroll2"><table>${[...v.players].sort((a, b) => Number(b.king) - Number(a.king) || b.coins - a.coins).map((p) => `<tr class="${p.id === v.me ? 'my' : ''}"><td>${esc(p.name)}${p.connected ? '' : ' (вышел)'}</td><td>${p.coins} монет</td><td>жетонов: ${p.tokens}</td></tr>`).join('')}</table></div><div class="foot"><button data-x="menu">В меню</button><button data-x="again" class="pri">${party ? 'Вернуться в лобби' : 'Ещё партию'}</button></div>`, 'res'); m.querySelectorAll<HTMLButtonElement>('[data-x]').forEach((b) => (b.onclick = () => { m.hidden = true; this.modal = null; cb(b.dataset.x as 'menu'); }));
   }
 }

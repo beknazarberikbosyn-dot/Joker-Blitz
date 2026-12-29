@@ -115,3 +115,21 @@ kbd { font: 700 .82rem Alegreya, serif; color: var(--dim); border: 1px solid #ff
 
 /* итог не заслоняет трон: низкая широкая плашка под сценой */
 @media (min-width: 761px) { .res { padding-bottom: 3vh; } .res .win { width: min(880px, 94vw); display: grid; grid-template: 'h t' auto 'p t' 1fr 'f t' auto / minmax(0, 1fr) minmax(0, 1.05fr); gap: 0 28px; text-align: left; } .res h2 { grid-area: h; margin-bottom: 4px; } .res p { grid-area: p; } .res .foot { grid-area: f; margin-top: 12px; justify-content: flex-start; } .res .scroll2 { grid-area: t; max-height: 210px; align-self: center; } .res table { margin: 0; } .res td { padding-block: 1px; } }
+
+/* выбор редакции в меню */
+.menu .edition { position: relative; display: flex; align-items: center; gap: 14px; padding-block: 10px 11px; overflow: hidden; background: linear-gradient(90deg, #12402cf5, #0c2a1fe0 70%, #0a1a14a0); border-color: #d8a54d; } .menu .edition svg { flex: none; width: 34px; color: #ffe3a3; } .menu .edition small { color: #cfe3cf; } .menu .edition:not(:disabled):hover { background: linear-gradient(90deg, #1a5c3ef8, #123d2ce8 70%, #0a1a14b0); }
+
+/* рождественская редакция */
+.xmas { --ink: #0c1420e6; --line: #d9b46a70; --gold: #f0c56a; --paper: #fbf1dc; --dim: #c3c6c4; --red: #c8202f; --green: #7fd694; background: #08111d; }
+.snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+.xmas .load { background: radial-gradient(circle at 50% 38%, #1d3a57, #08111d 68%); } .xmas .load .bar { height: 12px; border-radius: 6px; background: #ffffff24; } .xmas .load .bar i { border-radius: 6px; background: repeating-linear-gradient(-45deg, #c8202f 0 10px, #fff6ea 10px 20px); }
+.xmas .menu button { background: linear-gradient(90deg, #0b1724f2, #0b1724d4 65%, #0b172488); } .xmas .menu button:not(:disabled):hover { background: linear-gradient(90deg, #14523af5, #0f3527dc 70%, #0b172490); }
+.xmas .menu [data-m=start] { background: linear-gradient(90deg, #a01522f7, #6a0f1ae8 70%, #2a0c14b0); } .xmas .menu [data-m=start]:not(:disabled):hover { background: linear-gradient(90deg, #bd1c2bf7, #84131fe8 70%, #3a0f18b0); } .xmas .menu [data-m=start] small { color: #ffe2cf; }
+.xmas .menu .edition { background: linear-gradient(90deg, #3a1420ee, #250e17d8 70%, #12090e90); } .xmas .menu .edition:not(:disabled):hover { background: linear-gradient(90deg, #4c0f1bf5, #2a0c15d8 70%, #12090e90); }
+.xmas .win, .xmas .shop, .xmas .aim, .xmas .link { background-color: #0c1724f8; } .xmas .win { border-color: #e9c47a; box-shadow: 0 24px 70px #000, inset 0 4px 0 #fff8ee; border-top: 0; } .xmas .win::before { content: ''; display: block; height: 7px; margin: -24px -30px 18px; background: repeating-linear-gradient(-45deg, #c8202f 0 14px, #fff6ea 14px 28px, #1f7a45 28px 42px, #fff6ea 42px 56px); } .xmas .res .win::before { grid-column: 1 / -1; grid-row: 1; display: none; }
+.xmas .lobby { background: linear-gradient(100deg, #0c1724f4 80%, #0c1724de); } .xmas .skins { grid-template-columns: repeat(4, 1fr); } #ui .skins button.on, .xmas .seg button.on { background: #7a1424; } .xmas #ui .skins button.on, .xmas .seg button.on { background: #a01522; border-color: #f0c56a; }
+.xmas .modal { background: #050c16a8; } .xmas .res { background: linear-gradient(#0000 30%, #050c16d0); } .xmas .res .win { background: #0c1724dc; }
+.xmas .plate { background-image: linear-gradient(90deg, #c8202f26, #0000 45%); } .xmas .stage .bar i { background: repeating-linear-gradient(-45deg, #e02a3a 0 6px, #fff6ea 6px 12px); }
+.xmas .emotes button:hover { background: #14523a; }
+@media (max-width: 760px), (orientation: portrait) { .xmas .skins { grid-template-columns: repeat(7, 1fr); } .xmas .skins button { font-size: .7rem; } } @media (max-width: 760px) and (orientation: portrait) { .xmas .win::before { margin: -18px -18px 14px; } .seg div { justify-content: flex-start; } }
+@media (max-height: 760px) { .menu .edition small { display: none; } } @media (max-height: 560px) { .menu .edition svg { width: 24px; } }

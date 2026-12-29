@@ -52,7 +52,7 @@ class Face:
                     u = i / (nu - 1) * 2 - 1; m = ml(u, sm); t = j / (nv - 1); v = -1 + (m + 1) * t ** .85 if lo else m + (1 - m) * t ** 1.08; vs.append(surf(u, v, sp)); uv.append(((u + 1) / 2, (v + 1) / 2)); tg.append(('lo' if lo else 'hi', u, v))
             s.grid(vs, uv, nu, T, tg)
         # mouth: dark cavity and a row of teeth behind the lips
-        for m, z0, z1, dp, wd in (('s_mouth', -.030, .012, .010, 1.0), ('white', -.0075, .006, .0062, .86)):
+        for m, z0, z1, dp, wd in (('s_mouth', -.030 * sp.get('cav', 1), .012, .010 / sp.get('cav', 1), 1.0), ('white', -.0075, .006, .0062, .86)):
             vs, uv, tg = [], [], []
             for j in range(4):
                 for i in range(21): u = (i / 20 * 2 - 1) * WM * wd; p = surf(u, ml(u, sm), sp); z = z0 + (z1 - z0) * j / 3; vs.append(p + V((0, dp + (.006 * (1 - j / 3) if m == 's_mouth' else 0), z))); uv.append((i / 20, j / 3)); tg.append(('in' if m == 's_mouth' else 'teeth', u, -.47))

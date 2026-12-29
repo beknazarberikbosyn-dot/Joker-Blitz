@@ -1,6 +1,7 @@
 import type { Sound } from '../audio/audio';
 import { CODE_LEN, TURNS, cleanCode, cleanName, type Lobby, type Params } from '../net/protocol';
 import { EMOTES, SKINS, type Emote, type Skin } from '../skins';
+import { XMAS } from '../edition';
 import { esc } from '../util';
 import { CROWN, EMOTE_ICON, SKIN_ICON } from './icons';
 
@@ -55,7 +56,7 @@ export class LobbyUI {
   private click(e: Event) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b || b.disabled || !this.l) return; const my = this.l.members.find((m) => m.id === this.me); if (!my) return;
     if (b.dataset.skin) this.h.skin(b.dataset.skin as Skin); else if (b.dataset.kick) this.h.kick(b.dataset.kick); else if (b.dataset.p) this.h.params(change(this.l.params, b));
-    else if (b.dataset.l === 'code') void this.copy(b, this.l.code); else if (b.dataset.l === 'link') void this.copy(b, `${location.origin}${location.pathname}?join=${this.l.code}`); else if (b.dataset.l === 'leave') this.h.leave(); else if (b.dataset.l === 'go') { this.snd.token(); if (my.host) this.h.start(); else this.h.ready(!my.ready); }
+    else if (b.dataset.l === 'code') void this.copy(b, this.l.code); else if (b.dataset.l === 'link') void this.copy(b, `${location.origin}${location.pathname}?join=${this.l.code}${XMAS ? '&edition=xmas' : ''}`); else if (b.dataset.l === 'leave') this.h.leave(); else if (b.dataset.l === 'go') { this.snd.token(); if (my.host) this.h.start(); else this.h.ready(!my.ready); }
   }
 }
 export const emoteBar = () => `<div class="emotes" role="toolbar" aria-label="Жесты">${EMOTES.map(([k, n, , key]) => `<button data-emote="${k}" title="${n} (${key})" aria-label="${n}">${EMOTE_ICON[k]}</button>`).join('')}</div>`;

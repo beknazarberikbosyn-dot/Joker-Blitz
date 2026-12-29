@@ -17,6 +17,7 @@ import { Jester } from './scene/jester';
 import { Rig } from './scene/rig';
 import { JESTER_POS, Stage, TABLE_Y } from './scene/stage';
 import { DECK, TableTop, type Side } from './scene/table';
+import { by } from './edition';
 import { onSettings, settings } from './settings';
 import { pages } from './ui/doodles';
 import { ICON } from './ui/icons';
@@ -27,7 +28,7 @@ const SOLO = 'me', FOE = 'jester';
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** откуда приходит партия: сервер в этой же вкладке или комната по сети */
 export interface Link { me: string; view(): View; command(c: Command): Result }
-const QUIPS = {
+const QUIPS_CLASSIC = {
   hit: ['Ай! Это были мои монеты!', 'Запомню. У меня хорошая память на обиды.', 'Щипок? Я ждал удара.'],
   gain: ['Звенят, родимые!', 'Казна любит шутов.', 'Монетка к монетке…'],
   raid: ['Твой кошелёк слишком тяжёлый, помогаю.', 'Не смотри так, это всего лишь карта.', 'Оп! И монет меньше.'],
@@ -41,6 +42,21 @@ const QUIPS = {
   think: ['Так-так-так…', 'Дай подумать… Уже подумал.', 'Смотри внимательно.'],
   shield: ['Щит? Как скучно.', 'Спрятался, значит.'],
 };
+
+const QUIPS: typeof QUIPS_CLASSIC = by(QUIPS_CLASSIC, {
+  hit: ['Ай! Это были деньги на подарки!', 'Уголёк тебе в носок, а не подарок!', 'Снежком и то не так больно.'],
+  gain: ['Звенят, как бубенцы!', 'Как раз на имбирный пряник.', 'Дед Мороз, спасибо!'],
+  raid: ['Это я на гирлянды беру.', 'Рождество время делиться. Вот и поделись.', 'Оп! И в мой мешок.'],
+  joker: ['А вот и моя родня из-под ёлки!', 'Пальцы не замёрзли?', 'Лучший подарок за вечер!'],
+  first: ['Ха! Ты примёрз к стулу?', 'Моргнул? Подарок мой.', 'Мои бубенцы быстрее твоих варежек.'],
+  late: ['Невозможно! Кнопка обледенела!', 'Ладно, крути свои барабаны.', 'Быстрый… Какао перепил?'],
+  slotBad: ['Ха-ха! Сто монет в метель!', 'Барабаны сегодня честные. Прямо как эльфы.'],
+  slotGood: ['Рождественское чудо, не иначе!', 'Хм. Кто-то хорошо вёл себя весь год.'],
+  crownMe: ['Мой король… до боя курантов.', 'Тяжела? Скоро полегчает.'],
+  crownFoe: ['Кланяйся королю рождественской ночи!', 'К моим бубенцам идёт, правда?'],
+  think: ['Так-так-так…', 'Дай подумать… Уже подумал.', 'Слышишь? Метель шепчет мне твои карты.'],
+  shield: ['Спрятался в сугроб?', 'Щит? Как скучно.'],
+});
 
 /** Связывает сервер правил, 3D-сцену, звук и интерфейс. Сцена реагирует на события, сама ничего не решает. */
 export class Game {
@@ -59,7 +75,7 @@ export class Game {
   private eyes(id: string) { return this.actor(id)?.headTop() ?? this.rig.seat.position.clone(); }
   // ------------------------------------------------------------ загрузка и меню
   async boot() {
-    try { await Promise.all([this.stage.load((k) => this.ui.progress(k)), document.fonts.load('800 100px "Alegreya SC"', 'ДЖОКЕР JESTER'), document.fonts.load('400 24px Neucha', 'Ход')]); } catch (e) { console.error(e); document.querySelector('.load p')!.textContent = 'Не удалось загрузить тронный зал. Обнови страницу.'; return; }
+    try { await Promise.all([this.stage.load((k) => this.ui.progress(k)), document.fonts.load('800 100px "Alegreya SC"', 'ДЖОКЕР JESTER'), document.fonts.load('400 24px Neucha', 'Ход')]); } catch (e) { console.error(e); document.querySelector('.load p')!.textContent = by('Не удалось загрузить тронный зал. Обнови страницу.', 'Не удалось загрузить дом Санты. Обнови страницу.'); return; }
     preloadFaces(); this.rig = new Rig(this.stage); this.table = new TableTop(this.stage, this.snd); this.hand = new Hand(this.stage, this.snd); this.jester = new Jester(this.stage, this.snd); this.slot = new JokerSlot(this.stage, this.snd); this.drum = new RoyalDrum(this.stage, this.snd); this.finale = new Finale(this.stage, this.rig); this.party = new Party(this); this.hand.place(this.rig.seat);
     this.table.menuCards(); void this.stage.menuLight(true); this.input(); this.ui.onMenu(() => void this.begin()); this.mode = 'menu';
     this.ui.h = { draw: () => this.cmd({ c: 'draw' }), play: () => this.play(), party: () => this.party.role, emote: (e) => this.party.emote(e), discard: () => { const c = this.hand.selected?.card; if (c) this.cmd({ c: 'discard', card: c.id }); }, pass: () => this.cmd({ c: 'pass' }), react: () => this.hit(), royal: () => this.royal(), buy: (id) => this.buy(id), canBuy: (id) => { const v = this.link!.view(); return v.turn !== v.me || v.phase !== 'turn' ? { ok: false, why: 'Сейчас не твой ход' } : shopCheck(v, id); }, coins: () => this.who(this.link!.view(), this.me).coins, price: (id) => priceOf(this.who(this.link!.view(), this.me).fx, id), shopToggled: (on) => { if (this.mode === 'play' && this.react === 'off') void this.rig.look(on ? 0.10 : 0, on ? -0.03 : 0, on ? -3 : 0, 0.8); }, pause: (on) => { this.paused = on && this.mode !== 'menu' && !this.online; }, quit: () => void this.quit() };
@@ -82,7 +98,7 @@ export class Game {
   // ------------------------------------------------------------ вступление
   private async begin() {
     if (this.mode !== 'menu') return; this.mode = 'intro'; this.snd.unlock(); this.ui.menu(false); this.jester.look(v3(0, 3, 0), 6); void this.table.gather(); void this.stage.menuLight(false, 3); void tw.wait(2.6).then(() => this.table.match(true)); await tw.wait(0.5); await this.rig.flyToSeat();
-    this.jester.look(this.rig.seat.position, 6); this.ui.speech(true); void this.jester.act('invite'); this.say('А, свежая кровь за королевским столом! Я Джестер. Как мне тебя объявить?'); this.ui.askName((name) => void this.tutorial(name));
+    this.jester.look(this.rig.seat.position, 6); this.ui.speech(true); void this.jester.act('invite'); this.say(by('А, свежая кровь за королевским столом! Я Джестер. Как мне тебя объявить?', 'О, гость с мороза! Санта пустил меня погреться, а я расставил карты. Я Джестер. Как мне тебя объявить?')); this.ui.askName((name) => void this.tutorial(name));
   }
   private say(text: string) { const d = this.ui.type(text); this.snd.babble(d); this.jester.speaking = d; this.jester.setLoop('talk'); }
   private async tutorial(name: string) {

@@ -6,9 +6,11 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { dress, hallLight, setAniso, tex } from './materials';
+import { dress, hallLight, material, setAniso, tex } from './materials';
+import { XMAS, by } from '../edition';
 import { settings } from '../settings';
 import { ease, lerp, tw } from '../util';
+import { Workshop } from './workshop';
 
 export const TABLE_Y = 0.78;
 /** Блендер (x, y, z) -> three (x, z, -y) */
@@ -21,17 +23,17 @@ export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
   props = new Map<string, THREE.Object3D>(); jesterGltf!: { scene: THREE.Group; animations: THREE.AnimationClip[] };
   key!: THREE.SpotLight; face!: THREE.SpotLight; rim!: THREE.SpotLight; throne!: THREE.SpotLight; candle!: THREE.PointLight; accent!: THREE.PointLight;
-  private composer!: EffectComposer; private bloom!: UnrealBloomPass; private grade!: ShaderPass; private flames!: THREE.InstancedMesh; private flamePos: { p: THREE.Vector3; s: number; o?: THREE.Object3D }[] = []; private dust!: THREE.Points; private rays: THREE.Mesh[] = []; private chairs: THREE.Group[] = []; private jchair!: THREE.Group; private deco: { g: THREE.Group; f: number[] }[] = []; private faceAim = { p: new THREE.Vector3(1.35, 3.0, 0.1), t: new THREE.Vector3(0, 1.45, -2.95), a: 0.42, k: 1 }; private glass: THREE.MeshStandardMaterial[] = [];
+  private composer!: EffectComposer; private bloom!: UnrealBloomPass; private grade!: ShaderPass; private flames!: THREE.InstancedMesh; private flamePos: { p: THREE.Vector3; s: number; o?: THREE.Object3D }[] = []; private dust!: THREE.Points; private rays: THREE.Mesh[] = []; private shop: Workshop | null = null; private chairs: THREE.Group[] = []; private jchair!: THREE.Group; private deco: { g: THREE.Group; f: number[] }[] = []; private faceAim = { p: new THREE.Vector3(1.35, 3.0, 0.1), t: new THREE.Vector3(0, 1.45, -2.95), a: 0.42, k: 1 }; private glass: THREE.MeshStandardMaterial[] = [];
   private level = { cool: 1, warm: 1, key: 1, face: 1, rim: 1, fade: 0, vign: 1 };
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.0; setAniso(this.renderer.capabilities.getMaxAnisotropy());
-    this.scene.background = new THREE.Color('#050305'); this.scene.fog = new THREE.FogExp2('#120c0e', 0.018);
+    this.scene.background = new THREE.Color('#050305'); this.scene.fog = new THREE.FogExp2(by('#120c0e', '#1c100a'), by(0.018, 0.012));
   }
   async load(progress: (k: number) => void) {
     await MeshoptDecoder.ready; let done = 0, total = 1; const mgr = THREE.DefaultLoadingManager; mgr.onProgress = (_u, l, t) => { done = l; total = t; progress(Math.min(0.97, done / Math.max(total, 45))); };
-    const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); const [hall, props, jester] = await Promise.all(['hall', 'props', 'jester'].map((n) => gl.loadAsync(`./models/${n}.glb`)));
-    this.jesterGltf = jester as never; this.buildHall(hall!.scene); this.buildProps(props!.scene); this.lights(); dress(jester!.scene); this.atmosphere(); this.post(); tex('cards', true); tex('reel', true);
+    const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); const [hall, props, jester] = await Promise.all([by('hall', 'xmas_hall'), by('props', 'xmas_props'), 'jester'].map((n) => gl.loadAsync(`./models/${n}.glb`)));
+    this.jesterGltf = jester as never; this.buildHall(hall!.scene); this.buildProps(props!.scene); this.lights(); if (XMAS) this.shop = new Workshop(this); dress(jester!.scene); this.atmosphere(); this.post(); tex('cards', true); tex('reel', true);
     const settled = new Promise<void>((r) => { mgr.onLoad = () => r(); }); // модели уже здесь, ждём текстуры: по ним снимается карта окружения
     await Promise.race([settled, new Promise((r) => setTimeout(r, 20000))]);
     const pm = new THREE.PMREMGenerator(this.renderer); const hide = [this.dust, ...this.rays]; hide.forEach((o) => (o.visible = false)); const tm = this.renderer.toneMapping; this.renderer.toneMapping = THREE.NoToneMapping;
@@ -43,8 +45,9 @@ export class Stage {
     root.updateMatrixWorld(true); const flames: THREE.Object3D[] = [];
     root.traverse((o) => { if (o.name.startsWith('flame_')) flames.push(o); });
     for (const n of ['arch', 'decor'] as const) { const g = root.getObjectByName('hall_' + n)!; dress(g, n, n === 'decor'); }
-    const g = root.getObjectByName('hall_glass')!; dress(g, undefined, false); g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && !this.glass.includes(m)) this.glass.push(m); });
-    for (const f of flames) { const p = f.getWorldPosition(new THREE.Vector3()); this.flamePos.push({ p, s: f.name.includes('torch') ? 0.30 : 0.058 }); }
+    if (XMAS) { dress(root.getObjectByName('x_belt')!, undefined, false); root.getObjectByName('hall_bulbs')!.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = material('x_bulb_set'); m.castShadow = false; } }); }
+    const g = root.getObjectByName('hall_glass')!; dress(g, undefined, false); g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial && !this.glass.includes(m)) this.glass.push(m); });
+    for (const f of flames) { const p = f.getWorldPosition(new THREE.Vector3()); this.flamePos.push({ p, s: f.name.includes('fire') ? 0.34 : f.name.includes('torch') ? 0.30 : 0.058 }); }
     this.scene.add(root);
   }
   private buildProps(root: THREE.Group) {
@@ -71,7 +74,7 @@ export class Stage {
     const spot = (c: string, i: number, p: [number, number, number], t: [number, number, number], ang: number, pen: number, sh = 0) => { const l = new THREE.SpotLight(c, i, 0, ang, pen, 2); l.position.set(...p); l.target.position.set(...t); if (sh) { l.castShadow = true; l.shadow.mapSize.set(sh, sh); l.shadow.camera.near = 0.5; l.shadow.camera.far = 9; l.shadow.bias = -0.0004; l.shadow.normalBias = 0.012; l.shadow.radius = 5; } this.scene.add(l, l.target); return l; };
     this.key = spot('#ffd09a', KEY, [0.35, 4.3, 0.5], [0, 0.78, 0.05], 0.56, 0.75, 2048);
     this.face = spot('#ffd2a0', FACE, [1.35, 3.0, 0.1], [0, 1.45, -2.95], 0.42, 0.8, 1024);
-    this.rim = spot('#8a6cff', 60, [-2.1, 3.7, -4.7], [0, 1.5, -2.95], 0.5, 0.8); this.rim.distance = 4.6; // до стола не достаёт
+    this.rim = spot(by('#8a6cff', '#6fa8ff'), 60, [-2.1, 3.7, -4.7], [0, 1.5, -2.95], 0.5, 0.8); this.rim.distance = 4.6; // до стола не достаёт
     this.throne = spot('#ffb668', 70, [0, 5.6, -9.4], [0, 1.7, -13.6], 0.42, 0.85);
     this.candle = new THREE.PointLight('#ff9340', 0.9, 4, 2); this.candle.position.set(-0.98, 1.08, -0.42); const c2 = this.candle.clone(); c2.position.set(1.0, 1.08, -0.5); this.candle.userData.pair = c2; this.scene.add(this.candle, c2);
     const hand = spot('#ffdcb0', 5, [0.35, 2.35, 2.55], [0, 1.05, 1.45], 0.62, 0.9); hand.distance = 2.1; // лампа за плечом: освещает только карты в руке
@@ -87,7 +90,8 @@ export class Stage {
     // пыль в воздухе
     const N = 420, pos = new Float32Array(N * 3); for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 9; pos[i * 3 + 1] = 0.3 + Math.random() * 4.5; pos[i * 3 + 2] = 2.5 - Math.random() * 12; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.dust = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: hallLight.time }, vertexShader: `uniform float t; varying float a; void main(){ vec3 p=position; float s=fract(p.x*17.3+p.z*5.1); p.x+=sin(t*.11+s*30.)*.5; p.y+=sin(t*.09+s*50.)*.35; p.z+=cos(t*.07+s*20.)*.4; vec4 v=modelViewMatrix*vec4(p,1.); a=(.3+.7*abs(sin(t*.5+s*40.)))*smoothstep(.6,2.,-v.z); gl_PointSize=(4.+5.*s)/max(1.,-v.z)*1.6; gl_Position=projectionMatrix*v; }`, fragmentShader: `varying float a; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vec3(1.,.8,.55)*a*.30*smoothstep(.5,.0,d),1.); }` })); this.dust.frustumCulled = false; this.scene.add(this.dust);
+    this.dust = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: hallLight.time }, vertexShader: `uniform float t; varying float a; void main(){ vec3 p=position; float s=fract(p.x*17.3+p.z*5.1); p.x+=sin(t*.11+s*30.)*.5; p.y+=sin(t*.09+s*50.)*.35; p.z+=cos(t*.07+s*20.)*.4; vec4 v=modelViewMatrix*vec4(p,1.); a=(.3+.7*abs(sin(t*.5+s*40.)))*smoothstep(.6,2.,-v.z); gl_PointSize=(4.+5.*s)/max(1.,-v.z)*1.6; gl_Position=projectionMatrix*v; }`, fragmentShader: `varying float a; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vec3(${by('1.,.8,.55', '1.,.86,.68')})*a*${by('.30', '.42')}*smoothstep(.5,.0,d),1.); }` })); this.dust.frustumCulled = false; this.scene.add(this.dust);
+    if (XMAS) return; // за окнами метель, лучей нет
     // лучи из левых витражей
     const rm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: hallLight.time, k: hallLight.cool }, vertexShader: `varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `uniform float t,k; varying vec2 vUv; void main(){ float x=vUv.x; float e=smoothstep(0.,.25,x)*smoothstep(1.,.75,x); float s=.65+.35*sin(x*26.+sin(t*.13)*2.)*sin(x*11.+t*.07); float f=pow(1.-vUv.y,1.4)*smoothstep(0.,.06,vUv.y); gl_FragColor=vec4(vec3(.55,.70,1.)*e*s*f*.075*k,1.); }` });
     for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) {
@@ -109,7 +113,7 @@ export class Stage {
   }
   /** Световые состояния зала: обычная игра, суперигра, финал, коронация */
   mood(m: Mood, d = 1.6) {
-    const T = { normal: [1, 1, 1, 1, 1, '#ffffff', 1], slot: [0.35, 0.42, 0.5, 0.75, 1.3, '#ffe2c8', 1.25], finale: [0.45, 0.72, 0.62, 0.95, 2.0, '#ff9c84', 1.35], crown: [0.7, 1.7, 1.5, 1.35, 1.2, '#ffd890', 0.9] }[m] as [number, number, number, number, number, string, number];
+    const T = { normal: [1, 1, 1, 1, 1, '#ffffff', 1], slot: [0.35, 0.42, 0.5, 0.75, 1.3, '#ffe2c8', 1.25], finale: [0.45, 0.72, 0.62, 0.95, 2.0, by('#ff9c84', '#ffc0a8'), 1.35], crown: [0.7, 1.7, 1.5, 1.35, 1.2, '#ffd890', 0.9] }[m] as [number, number, number, number, number, string, number];
     const a = { ...this.level }, c0 = hallLight.tint.value.clone(), c1 = new THREE.Color(T[5]); return tw.run(d, (k) => { this.level.cool = lerp(a.cool, T[0], k); this.level.warm = lerp(a.warm, T[1], k); this.level.key = lerp(a.key, T[2], k); this.level.face = lerp(a.face, T[3], k); this.level.rim = lerp(a.rim, T[4], k); this.level.vign = lerp(a.vign, T[6], k); hallLight.tint.value.lerpColors(c0, c1, k); }, ease.sine, 0, 'mood');
   }
   /** в меню ключевой свет уходит вбок: блик не бьёт в камеру, тени от карт длиннее */
@@ -119,7 +123,7 @@ export class Stage {
   fade(to: number, d = 0.8) { const a = this.level.fade; return tw.run(d, (k) => { this.level.fade = lerp(a, to, k); }, ease.sine, 0, 'fade'); }
   flash(color: string, power: number, d: number, pos = new THREE.Vector3(0, 1.4, -0.2)) { this.accent.color.set(color); this.accent.position.copy(pos); return tw.run(d, (k) => { this.accent.intensity = power * (1 - k) * Math.min(1, k * 12); }, ease.lin, 0, 'flash'); }
   render(dt: number) {
-    hallLight.time.value += dt; const t = hallLight.time.value, fl = 1 + 0.05 * Math.sin(t * 8.3) + 0.04 * Math.sin(t * 13.1 + 1), L = this.level;
+    this.shop?.update(dt); hallLight.time.value += dt; const t = hallLight.time.value, fl = 1 + 0.05 * Math.sin(t * 8.3) + 0.04 * Math.sin(t * 13.1 + 1), L = this.level;
     hallLight.cool.value = L.cool; hallLight.warm.value = L.warm; this.key.intensity = KEY * L.key * (0.985 + 0.015 * fl); this.face.intensity = FACE * L.face * this.faceAim.k; this.rim.intensity = 95 * L.rim; this.throne.intensity = 70 * L.warm; this.candle.intensity = 0.45 * fl * L.warm; (this.candle.userData.pair as THREE.PointLight).intensity = 0.45 * (2 - fl) * L.warm; for (const g of this.glass) g.emissiveIntensity = 1.5 * (0.25 + 0.75 * L.cool);
     this.grade.uniforms.fade!.value = L.fade; this.grade.uniforms.vign!.value = L.vign; this.grade.uniforms.t!.value = t % 10; this.composer.render(dt);
   }
