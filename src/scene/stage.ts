@@ -1,3 +1,4 @@
+import { bytes, grab, settled, watch } from './loading';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -31,14 +32,18 @@ export class Stage {
     this.scene.background = new THREE.Color('#050305'); this.scene.fog = new THREE.FogExp2(by('#120c0e', '#1c100a'), by(0.018, 0.012));
   }
   async load(progress: (k: number) => void) {
-    await MeshoptDecoder.ready; let done = 0, total = 1; const mgr = THREE.DefaultLoadingManager; mgr.onProgress = (_u, l, t) => { done = l; total = t; progress(Math.min(0.97, done / Math.max(total, 45))); };
-    const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); const [hall, props, jester] = await Promise.all([by('hall', 'xmas_hall'), by('props', 'xmas_props'), 'jester'].map((n) => gl.loadAsync(`./models/${n}.glb`)));
+    await MeshoptDecoder.ready; let moved = performance.now(); watch((done, total) => { moved = performance.now(); progress(Math.min(0.97, done / Math.max(total, 45))); });
+    const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); const [hall, props, jester] = await Promise.all([by('hall', 'xmas_hall'), by('props', 'xmas_props'), 'jester'].map((n) => grab(`./models/${n}.glb`, bytes).then((b) => gl.parseAsync(b, './models/'))));
     this.jesterGltf = jester as never; this.buildHall(hall!.scene); this.buildProps(props!.scene); this.lights(); if (XMAS) this.shop = new Workshop(this); dress(jester!.scene); this.atmosphere(); this.post(); tex('cards', true); tex('reel', true);
-    const settled = new Promise<void>((r) => { mgr.onLoad = () => r(); }); // модели уже здесь, ждём текстуры: по ним снимается карта окружения
-    await Promise.race([settled, new Promise((r) => setTimeout(r, 20000))]);
+    // модели уже здесь, ждём текстуры: по ним снимается карта окружения. Если 30 секунд ничего не приходит, начинаем без них, а опоздавшие встанут на место сами
+    let whole = false; const all = settled().then(() => { whole = true; }); while (!whole && performance.now() - moved < 30_000) await Promise.race([all, new Promise((r) => setTimeout(r, 500))]);
+    this.surroundings(); if (!whole) void all.then(() => this.surroundings());
+    this.resize(); window.addEventListener('resize', () => this.resize()); watch(() => {}); progress(1); // полоса загрузки исчезает, дальше ресурсы грузятся молча
+  }
+  /** карта окружения для отражений: снимок зала из-за стола */
+  private surroundings() {
     const pm = new THREE.PMREMGenerator(this.renderer); const hide = [this.dust, ...this.rays]; hide.forEach((o) => (o.visible = false)); const tm = this.renderer.toneMapping; this.renderer.toneMapping = THREE.NoToneMapping;
     this.scene.environment = pm.fromScene(this.scene, 0.02, 0.1, 40, { position: new THREE.Vector3(0, 1.5, -0.4) } as never).texture; this.renderer.toneMapping = tm; hide.forEach((o) => (o.visible = true)); pm.dispose(); this.scene.environmentIntensity = 0.95;
-    this.resize(); window.addEventListener('resize', () => this.resize()); mgr.onProgress = () => {}; progress(1); // полоса загрузки исчезает, дальше ресурсы грузятся молча
   }
   prop(name: string): THREE.Group { const o = this.props.get(name); if (!o) throw new Error('no prop ' + name); const g = new THREE.Group(); g.name = name; g.add(o.clone(true)); return g; }
   private buildHall(root: THREE.Group) {

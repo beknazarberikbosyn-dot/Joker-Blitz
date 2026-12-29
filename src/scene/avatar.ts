@@ -1,3 +1,4 @@
+import { bytes, grab } from './loading';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -25,7 +26,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THR
 
 type Pack = { scene: THREE.Group; animations: THREE.AnimationClip[] }; let gltf: Promise<Pack> | null = null, pack: Pack | null = null;
 /** модели игроков грузятся один раз и только когда нужны */
-export const loadSkins = () => (gltf ??= MeshoptDecoder.ready.then(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(by('./models/skins.glb', './models/xmas_skins.glb'))).then((g) => { dress(g.scene); g.scene.traverse((o) => (o as THREE.Mesh).morphTargetInfluences?.fill(0)); pack = g; return g; }).catch((e) => { gltf = null; throw e; }));
+export const loadSkins = () => (gltf ??= MeshoptDecoder.ready.then(() => grab(by('./models/skins.glb', './models/xmas_skins.glb'), bytes)).then((b) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b, './models/')).then((g) => { dress(g.scene); g.scene.traverse((o) => (o as THREE.Mesh).morphTargetInfluences?.fill(0)); pack = g; return g; }).catch((e) => { gltf = null; throw e; }));
 
 /** Игрок за столом: скин, мимика, взгляд, жесты и настоящий веер карт в левой руке. */
 export class Avatar implements Actor {
