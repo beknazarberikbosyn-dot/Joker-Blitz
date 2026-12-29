@@ -64,6 +64,7 @@ export function material(name: string, baked?: 'arch' | 'decor'): THREE.Material
   else m = new THREE.MeshStandardMaterial({ map: tex(name, true), roughness: 0.88 });
   m.name = name;
   if (name === 'velvet' || name.startsWith('tap')) m.side = THREE.DoubleSide;
+  if (name === 'table') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; } // крышка обода лежит ровно в плоскости столешницы и просвечивала пятнами
   if (baked) bake(m, baked);
   mats.set(key, m); return m;
 }
