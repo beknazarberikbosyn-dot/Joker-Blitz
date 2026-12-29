@@ -3,6 +3,8 @@ import numpy as np
 from mathutils import Vector, Matrix, Quaternion
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 TEX = ROOT + '/public/textures'
+XMAS = os.environ.get('JB_EDITION') == 'xmas'   # рождественские текстуры лежат в textures/xmas и перекрывают общие
+def texfile(k): p = f'{TEX}/xmas/{k}.webp'; return p if XMAS and os.path.exists(p) else f'{TEX}/{k}.webp'
 pi, sin, cos = math.pi, math.sin, math.cos
 
 def reset():
@@ -12,10 +14,11 @@ def reset():
 # ---------------------------------------------------------------- materials
 BASE = {'wax': ('e8d9b4', .55, 0), 'black': ('0b0809', .24, 0), 'skin': ('d8a988', .5, 0), 'gem_r': ('8a0612', .06, 0), 'gem_b': ('10206e', .06, 0), 'gem_g': ('07502c', .06, 0),
         'btn': ('a00c14', .22, 0), 'white': ('efe9dc', .3, 0), 'dark': ('050404', .8, 0), 'flame': ('ffa040', 1, 0)}
+ALPHA = {'x_fir'}
 def srgb(h): return [((int(h[i:i + 2], 16) / 255) ** 2.2) for i in (0, 2, 4)] + [1]
 def img(name, cs='sRGB'):
     k = name + '.webp'
-    im = bpy.data.images.get(k) or bpy.data.images.load(f'{TEX}/{k}'); im.colorspace_settings.name = cs; return im
+    im = bpy.data.images.get(k) or bpy.data.images.load(texfile(name)); im.colorspace_settings.name = cs; return im
 def mat(name):
     m = bpy.data.materials.get(name)
     if m: return m
@@ -23,12 +26,13 @@ def mat(name):
     def tex(f, cs): n = nt.nodes.new('ShaderNodeTexImage'); n.image = img(f, cs); return n
     if name in BASE:
         c, r, me = BASE[name]; b.inputs['Base Color'].default_value = srgb(c); b.inputs['Roughness'].default_value = r; b.inputs['Metallic'].default_value = me
-    elif os.path.exists(f'{TEX}/{name}_c.webp'):
+    elif os.path.exists(texfile(name + '_c')):
         nt.links.new(tex(name + '_c', 'sRGB').outputs[0], b.inputs['Base Color'])
         sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(tex(name + '_r', 'Non-Color').outputs[0], sep.inputs[0]); nt.links.new(sep.outputs[1], b.inputs['Roughness']); nt.links.new(sep.outputs[2], b.inputs['Metallic'])
         nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(tex(name + '_n', 'Non-Color').outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], b.inputs['Normal'])
-    elif os.path.exists(f'{TEX}/{name}.webp'):
+    elif os.path.exists(texfile(name)):
         t = tex(name, 'sRGB'); nt.links.new(t.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .85
+        if name in ALPHA: nt.links.new(t.outputs[1], b.inputs['Alpha'])
     return m
 
 # ---------------------------------------------------------------- mesh builders

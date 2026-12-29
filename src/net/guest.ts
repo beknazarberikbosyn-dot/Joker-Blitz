@@ -1,4 +1,5 @@
 import type { Command, GameEvent, Result, View } from '../engine/types';
+import { EDITION } from '../edition';
 import type { Emote, Skin } from '../skins';
 import { PROTO, type Lobby, type Params, type Pose, type ToGuest, type ToHost, type Wire } from './protocol';
 
@@ -17,8 +18,8 @@ export class RoomGuest {
     return new Promise<View | null>((ok, bad) => {
       const t = setTimeout(() => { w.onclose = () => {}; w.close(); bad(new Error('Комната не отвечает. Попробуй ещё раз.')); }, 12_000);
       w.onclose = () => { clearTimeout(t); bad(new Error('Связь оборвалась, не успев установиться.')); };
-      w.onmsg = (m) => { if (m.t === 'deny') { clearTimeout(t); w.onclose = () => {}; w.close(); bad(Object.assign(new Error(m.why), { final: true })); } else if (m.t === 'welcome') { clearTimeout(t); this.id = m.id; this.lobby = m.lobby; this.wire = w; this.heard = this.now(); w.onmsg = (x) => this.handle(x); w.onclose = () => { if (this.wire === w) void this.lost(); }; if (m.view) this.keep(m.view); ok(m.view); } };
-      w.send({ t: 'hello', v: PROTO, token: this.token, name, skin, again });
+      w.onmsg = (m) => { if (m.t === 'deny') { clearTimeout(t); w.onclose = () => {}; w.close(); bad(Object.assign(new Error(m.why), { final: true, ed: m.ed })); } else if (m.t === 'welcome') { clearTimeout(t); this.id = m.id; this.lobby = m.lobby; this.wire = w; this.heard = this.now(); w.onmsg = (x) => this.handle(x); w.onclose = () => { if (this.wire === w) void this.lost(); }; if (m.view) this.keep(m.view); ok(m.view); } };
+      w.send({ t: 'hello', v: PROTO, token: this.token, name, skin, ed: EDITION, again });
     });
   }
   private keep(v: View) { this.v = v; this.at = this.now(); }

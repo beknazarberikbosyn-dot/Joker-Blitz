@@ -2,12 +2,14 @@ import { JesterBot } from '../engine/bot';
 import { CONFIG } from '../engine/config';
 import { MatchServer } from '../engine/match';
 import type { Command } from '../engine/types';
-import { SKINS, isEmote, isSkin, type Skin } from '../skins';
+import { EDITION, type Edition } from '../edition';
+import { isEmote, isSkin, skinsOf, type Skin } from '../skins';
 import { PROTO, TURNS, cleanName, type Lobby, type Member, type Params, type Pose, type ToGuest, type ToHost, type Wire } from './protocol';
 
 type HostWire = Wire<ToGuest, ToHost>;
 interface Seat extends Member { token: string; wire: HostWire | null; heard: number; lost: number }
 const BOTS = ['ГАСТОН', 'ОДЕТТА', 'БАЛДУР', 'ИЗОЛЬДА', 'МАРТИН', 'УРСУЛА', 'ФОМА', 'БЕРТА'];
+const XBOTS = ['ПУРГА', 'ОРЕШЕК', 'СНЕЖКА', 'ВАРЕЖКА', 'ИМБИРЬ', 'СОСУЛЬКА', 'КОРИЦА', 'ФОНАРИК'];
 const num = (x: unknown, a: number, b: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : 0);
 
 /**
@@ -18,18 +20,19 @@ export class RoomHost {
   seats: Seat[] = []; phase: Lobby['phase'] = 'lobby'; srv: MatchServer | null = null; private bots: JesterBot[] = []; private now = 0; private nextSync = 0; private n = 0; private closed = false;
   /** сколько ждать пропавшего игрока, мс */
   static GRACE = 45_000; static SILENCE = 20_000; static LAG = 300;
-  constructor(readonly code: string, public params: Params) { this.params = this.clean(params); }
+  constructor(readonly code: string, public params: Params, readonly edition: Edition = EDITION) { this.params = this.clean(params); }
 
+  private get skins() { return skinsOf(this.edition); }
   private clean(p: Params): Params { return { seats: Math.round(num(p?.seats, 2, 8)) || 2, length: p?.length === 'quick' ? 'quick' : 'full', turn: (TURNS as readonly number[]).includes(p?.turn) ? p.turn : 25, bots: !!p?.bots }; }
   lobby(): Lobby { return { code: this.code, phase: this.phase, params: this.params, members: this.seats.map(({ id, name, skin, ready, host, bot, online }) => ({ id, name, skin, ready, host, bot, online })) }; }
   private all(m: ToGuest, except?: Seat) { for (const s of this.seats) if (s !== except) s.wire?.send(m); }
   private share() { this.all({ t: 'lobby', lobby: this.lobby() }); }
 
   accept(w: HostWire) {
-    let seat: Seat | null = null; const deny = (why: string) => { w.send({ t: 'deny', why }); w.close(); };
+    let seat: Seat | null = null; const deny = (why: string, ed?: Edition) => { w.send({ t: 'deny', why, ...(ed && { ed }) }); w.close(); };
     w.onmsg = (m) => {
       if (this.closed || !m || typeof m !== 'object') return;
-      if (!seat) { if (m.t !== 'hello') return; const r = this.join(m, w); if (typeof r === 'string') deny(r); else seat = r; return; }
+      if (!seat) { if (m.t !== 'hello') return; if (m.v === PROTO && m.ed !== this.edition) { deny(this.edition === 'xmas' ? 'Эта комната в рождественском оформлении.' : 'Эта комната в классическом оформлении.', this.edition); return; } const r = this.join(m, w); if (typeof r === 'string') deny(r); else seat = r; return; }
       if (seat.wire !== w) return; seat.heard = this.now; this.handle(seat, m);
     };
     w.onclose = () => { if (seat && seat.wire === w) this.drop(seat); };
@@ -41,7 +44,7 @@ export class RoomHost {
     if (this.phase === 'match') return 'Партия уже идёт. Дождись следующей или попроси хозяина начать заново.';
     if (this.seats.length >= this.params.seats) return 'За столом нет свободных мест.';
     let name = cleanName(m.name) || 'ГОСТЬ'; if (this.taken(name)) { const base = [...name].slice(0, CONFIG.nicknameMax - 1).join(''); for (let i = 2; this.taken(name); i++) name = base + i; }
-    const used = new Set(this.seats.map((s) => s.skin)), want: Skin = isSkin(m.skin) ? m.skin : 'king', skin = used.has(want) ? SKINS.find(([k]) => !used.has(k))?.[0] ?? want : want;
+    const used = new Set(this.seats.map((s) => s.skin)), want: Skin = isSkin(m.skin, this.edition) ? m.skin : this.skins[0]![0], skin = used.has(want) ? this.skins.find(([k]) => !used.has(k))?.[0] ?? want : want;
     const s: Seat = { id: 'p' + ++this.n, name, skin, ready: false, host: !this.seats.length, bot: false, online: true, token: back ? '' : token, wire: w, heard: this.now, lost: 0 }; this.seats.push(s); w.send({ t: 'welcome', id: s.id, lobby: this.lobby(), view: null }); this.share(); return s;
   }
   private taken(name: string, but?: Seat) { return this.seats.some((s) => s !== but && s.name === name); }
@@ -50,7 +53,7 @@ export class RoomHost {
       case 'prof': {
         if (this.phase !== 'lobby') return;
         if (m.name !== undefined) { const n = cleanName(m.name); if (!n) s.wire!.send({ t: 'note', text: 'Впиши от 1 до 8 букв или цифр' }); else if (this.taken(n, s)) s.wire!.send({ t: 'note', text: `Никнейм ${n} уже занят` }); else s.name = n; }
-        if (isSkin(m.skin)) s.skin = m.skin; if (typeof m.ready === 'boolean') s.ready = m.ready; this.share(); return;
+        if (isSkin(m.skin, this.edition)) s.skin = m.skin; if (typeof m.ready === 'boolean') s.ready = m.ready; this.share(); return;
       }
       case 'params': if (s.host && this.phase === 'lobby') { this.params = this.clean(m.p); this.params.seats = Math.max(this.params.seats, this.seats.length); this.share(); } return;
       case 'start': if (s.host) { const why = this.start(); if (why) s.wire!.send({ t: 'note', text: why }); } return;
@@ -73,7 +76,7 @@ export class RoomHost {
   start(): string {
     if (this.phase === 'match') return 'Партия уже идёт'; const people = this.seats.length, free = this.params.seats - people; if (people + (this.params.bots ? free : 0) < 2) return 'Нужен хотя бы ещё один игрок';
     const wait = this.seats.filter((s) => !s.ready && !s.host); if (wait.length) return `Ещё не готовы: ${wait.map((s) => s.name).join(', ')}`;
-    if (this.params.bots) for (let i = 0; i < free; i++) { const used = new Set(this.seats.map((s) => s.skin)); this.seats.push({ id: 'p' + ++this.n, name: BOTS.find((b) => !this.taken(b))!, skin: SKINS.find(([k]) => !used.has(k))?.[0] ?? SKINS[this.n % 6]![0], ready: true, host: false, bot: true, online: true, token: '', wire: null, heard: 0, lost: 0 }); }
+    if (this.params.bots) for (let i = 0; i < free; i++) { const used = new Set(this.seats.map((s) => s.skin)); this.seats.push({ id: 'p' + ++this.n, name: (this.edition === 'xmas' ? XBOTS : BOTS).find((b) => !this.taken(b))!, skin: this.skins.find(([k]) => !used.has(k))?.[0] ?? this.skins[this.n % this.skins.length]![0], ready: true, host: false, bot: true, online: true, token: '', wire: null, heard: 0, lost: 0 }); }
     this.phase = 'match'; const srv = (this.srv = new MatchServer(this.seats.map((s) => ({ id: s.id, name: s.name, bot: s.bot })), { length: this.params.length, turnMs: this.params.turn * 1000, lag: this.seats.filter((s) => !s.bot).length > 1 ? RoomHost.LAG : 0 }));
     this.bots = this.seats.filter((s) => s.bot).map((s) => new JesterBot(srv, s.id, 'normal')); const lobby = this.lobby();
     for (const s of this.seats) { if (s.bot) continue; srv.on(s.id, (e, v) => s.wire?.send({ t: 'ev', e, v })); s.wire?.send({ t: 'start', lobby, view: srv.view(s.id) }); }

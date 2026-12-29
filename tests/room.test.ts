@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoomHost } from '../src/net/host';
 import { RoomGuest, type GuestEvents } from '../src/net/guest';
-import { cleanCode, makeCode, pair, type Params, type ToGuest, type ToHost, type Wire } from '../src/net/protocol';
+import { PROTO, cleanCode, makeCode, pair, type Params, type ToGuest, type ToHost, type Wire } from '../src/net/protocol';
 import type { GameEvent } from '../src/engine/types';
+import { isSkin, skinsOf } from '../src/skins';
 
 const P: Params = { seats: 3, length: 'quick', turn: 15, bots: false };
 let clock = 0; beforeEach(() => { clock = 0; vi.useFakeTimers(); vi.stubGlobal('window', globalThis); });
@@ -51,4 +52,19 @@ describe('матч по сети', () => {
     s.phase = 'reaction'; Object.assign(s, { openAt: s.now - 1500, pressed: new Map(), pressRaw: new Map() }); b.g.command({ c: 'react', ms: 1 }); await run(h, 50); expect((s as never as { pressRaw: Map<string, number> }).pressRaw.get(b.g.id)).toBeGreaterThan(850);
   });
   it('хозяин закрыл комнату: гости узнают причину', async () => { const { h, b } = await two(); h.close(); expect(b.said.at(-1)).toContain('Хозяин'); });
+});
+
+describe('рождественская редакция', () => {
+  /** гость с произвольным приветствием: видит всё, что ответил хозяин */
+  const knock = (h: RoomHost, ed: 'classic' | 'xmas', name: string, skin: never) => { const [a, b] = pair<ToHost, ToGuest>(), got: ToGuest[] = []; a.onmsg = (m) => got.push(m); h.accept(b); a.send({ t: 'hello', v: PROTO, token: name, name, skin, ed, again: false }); return { a, got }; };
+  it('у редакций разные герои', () => { expect(skinsOf('xmas')).toHaveLength(7); expect(isSkin('santa', 'xmas')).toBe(true); expect(isSkin('santa', 'classic')).toBe(false); expect(isSkin('king', 'xmas')).toBe(false); });
+  it('гость из другой редакции получает отказ с её названием', async () => {
+    const h = new RoomHost('ABCEH', P, 'xmas'); await expect(player(h, 'A')).rejects.toMatchObject({ ed: 'xmas', final: true }); expect(h.seats).toHaveLength(0);
+    const { got } = knock(new RoomHost('ABCEH', P, 'classic'), 'xmas', 'B', 'elf' as never); expect(got[0]).toMatchObject({ t: 'deny', ed: 'classic' });
+  });
+  it('чужой образ заменяется, боты берут рождественские и за полным столом', () => {
+    const h = new RoomHost('ABCEH', { ...P, seats: 8, bots: true }, 'xmas'), { a, got } = knock(h, 'xmas', 'A', 'king' as never); expect(got[0]).toMatchObject({ t: 'welcome' }); expect(h.seats[0]!.skin).toBe('santa');
+    a.send({ t: 'prof', skin: 'queen' }); expect(h.seats[0]!.skin).toBe('santa'); a.send({ t: 'prof', skin: 'bear' }); expect(h.seats[0]!.skin).toBe('bear');
+    a.send({ t: 'start' }); expect(h.seats).toHaveLength(8); expect(h.seats.every((s) => isSkin(s.skin, 'xmas'))).toBe(true); expect(new Set(h.seats.map((s) => s.skin)).size).toBe(7);
+  });
 });

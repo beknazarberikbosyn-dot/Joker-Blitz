@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { by } from '../edition';
 import { pick, tw } from '../util';
 import { Avatar } from './avatar';
 import { Jester } from './jester';
@@ -13,7 +14,7 @@ export class Finale {
   on = false; private stars: { a: Star; win: boolean; t: number }[] = []; private bits: THREE.InstancedMesh; private seed: { x: number; z: number; v: number; r: number; s: number; y: number }[] = []; private t = 0; private crown: THREE.Object3D | null = null;
   constructor(private stage: Stage, private rig: Rig) {
     const g = new THREE.PlaneGeometry(0.032, 0.05), m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.35, metalness: 0.55, emissive: '#3a1c04' }); this.bits = new THREE.InstancedMesh(g, m, BITS); this.bits.frustumCulled = false; this.bits.visible = false; stage.scene.add(this.bits);
-    const pal = ['#f0c25a', '#d8a03a', '#c42434', '#8a1424', '#f3e4bf']; for (let i = 0; i < BITS; i++) { this.bits.setColorAt(i, new THREE.Color(pick(pal))); this.seed.push({ x: (Math.random() - 0.5) * 7, z: -9.6 - Math.random() * 4.6, v: 0.35 + Math.random() * 0.4, r: 1 + Math.random() * 4, s: Math.random() * 6.3, y: Math.random() * 5 }); }
+    const pal = by(['#f0c25a', '#d8a03a', '#c42434', '#8a1424', '#f3e4bf'], ['#ffffff', '#e8f2ff', '#c42434', '#1f7a45', '#f0c25a']); for (let i = 0; i < BITS; i++) { this.bits.setColorAt(i, new THREE.Color(pick(pal))); this.seed.push({ x: (Math.random() - 0.5) * 7, z: -9.6 - Math.random() * 4.6, v: 0.35 + Math.random() * 0.4, r: 1 + Math.random() * 4, s: Math.random() * 6.3, y: Math.random() * 5 }); }
   }
   /** вызывается под затемнением */
   enter(winner: Star, losers: Star[]) {

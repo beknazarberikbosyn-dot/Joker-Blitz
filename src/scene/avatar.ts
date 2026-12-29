@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Sound } from '../audio/audio';
 import type { Card } from '../engine/types';
+import { by } from '../edition';
 import type { Emote, Skin } from '../skins';
 import { clamp, pick, tw } from '../util';
 import { CardMesh } from './cards';
@@ -15,19 +16,21 @@ export interface Actor { root: THREE.Object3D; cards: CardMesh[]; fold: boolean;
 type Loop = 'hold' | 'sit' | 'throne' | 'clap' | 'sad';
 const LOOPS: Record<Loop, string[]> = { hold: ['hold_a', 'hold_a', 'hold_b'], sit: ['sit'], throne: ['throne_a', 'throne_a', 'throne_b'], clap: ['court_clap'], sad: ['court_sad', 'court_sulk'] };
 const CLIPS: Record<Act, string[]> = { joker: ['joker'], play: ['play_a', 'play_b'], win: ['win_a', 'win_b'], lose: ['lose_a', 'lose_b'], cheer: ['e_clap'], draw: ['draw'], press: ['press'], point: ['e_point'], invite: ['e_hello'], crown: ['crown'], bow: ['e_bow'], laugh: ['e_laugh'] };
-const REST: Record<Skin, Record<string, number>> = { king: { grin: 0.1 }, queen: { grin: 0.25, brow: 0.1 }, knight: {}, bishop: { grin: 0.15 }, exec: { evil: 0.45 }, peasant: { grin: 0.2, brow: 0.1 } };
+const REST: Record<Skin, Record<string, number>> = { king: { grin: 0.1 }, queen: { grin: 0.25, brow: 0.1 }, knight: {}, bishop: { grin: 0.15 }, exec: { evil: 0.45 }, peasant: { grin: 0.2, brow: 0.1 }, santa: { grin: 0.2 }, elf: { grin: 0.35, brow: 0.15 }, deer: { grin: 0.1, brow: 0.15 }, snowman: { grin: 0.2 }, grump: { evil: 0.45 }, krampus: { evil: 0.35 }, bear: { grin: 0.12 } };
+/** высота макушки над костью головы: у кого капюшон, рога или шапка, табличка и корона выше */
+const TOP: Partial<Record<Skin, number>> = { exec: 0.25, santa: 0.27, elf: 0.28, deer: 0.30, snowman: 0.30, grump: 0.27, krampus: 0.28, bear: 0.27 }, CROWN: Partial<Record<Skin, number>> = { exec: 0.215, snowman: 0.208, bear: 0.205, krampus: 0.212 };
 const FACES: Record<Face, Record<string, number>> = { smile: { grin: 0.35 }, grin: { grin: 1 }, sad: { sad: 1, brow: 0.3 }, evil: { evil: 1, grin: 0.3 }, wow: { brow: 1, open: 0.7 } };
 const EMO: Record<Emote, [Face, number]> = { hello: ['grin', 2.6], laugh: ['grin', 3.2], thumb: ['grin', 2.6], clap: ['grin', 3], threat: ['evil', 3], think: ['wow', 0.5], bow: ['smile', 3], point: ['evil', 2.4] };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), Z = V(0, 0, 1);
 
 type Pack = { scene: THREE.Group; animations: THREE.AnimationClip[] }; let gltf: Promise<Pack> | null = null, pack: Pack | null = null;
 /** модели игроков грузятся один раз и только когда нужны */
-export const loadSkins = () => (gltf ??= MeshoptDecoder.ready.then(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('./models/skins.glb')).then((g) => { dress(g.scene); g.scene.traverse((o) => (o as THREE.Mesh).morphTargetInfluences?.fill(0)); pack = g; return g; }).catch((e) => { gltf = null; throw e; }));
+export const loadSkins = () => (gltf ??= MeshoptDecoder.ready.then(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(by('./models/skins.glb', './models/xmas_skins.glb'))).then((g) => { dress(g.scene); g.scene.traverse((o) => (o as THREE.Mesh).morphTargetInfluences?.fill(0)); pack = g; return g; }).catch((e) => { gltf = null; throw e; }));
 
 /** Игрок за столом: скин, мимика, взгляд, жесты и настоящий веер карт в левой руке. */
 export class Avatar implements Actor {
   root = new THREE.Group(); cards: CardMesh[] = []; fold = false; /** куда смотреть без дела */ around: () => THREE.Vector3[] = () => [];
-  private body: THREE.Group; private mixer: THREE.AnimationMixer; private acts = new Map<string, THREE.AnimationAction>(); private cur?: THREE.AnimationAction; private loop: Loop; private busy = 0; private left = 0; private last: Record<string, string> = {}; private b: Record<string, THREE.Object3D> = {}; private faces: THREE.Mesh[] = []; private expr: Record<string, number> = {}; private want: Record<string, number>; private faceHold = 0; private talk = 0; private t = Math.random() * 9; private blink = 1; private f0 = Q(); private fan = new THREE.Matrix4(); private target = V(0, 1.2, 0); private gaze = V(0, 1.2, 0); private hold = 0; private steer: { yaw: number; pitch: number; lean: number; fwd: number } | null = null; private s = { yaw: 0, pitch: 0, lean: 0, fwd: 0, k: 0 }; private reveal = 0; private flip = 0; private jump = 0;
+  private body: THREE.Group; private mixer: THREE.AnimationMixer; private acts = new Map<string, THREE.AnimationAction>(); private cur?: THREE.AnimationAction; private loop: Loop; private busy = 0; private left = 0; private last: Record<string, string> = {}; private b: Record<string, THREE.Object3D> = {}; private faces: THREE.Mesh[] = []; private expr: Record<string, number> = {}; private want: Record<string, number>; private faceHold = 0; private talk = 0; private t = Math.random() * 9; private blink = 1; private f0 = Q(); private eye0 = new Map<string, THREE.Quaternion>(); private fan = new THREE.Matrix4(); private target = V(0, 1.2, 0); private gaze = V(0, 1.2, 0); private hold = 0; private steer: { yaw: number; pitch: number; lean: number; fwd: number } | null = null; private s = { yaw: 0, pitch: 0, lean: 0, fwd: 0, k: 0 }; private reveal = 0; private flip = 0; private jump = 0;
   /** модели уже должны быть загружены: см. loadSkins */
   constructor(private stage: Stage, private snd: Sound, readonly skin: Skin, loop: Loop = 'hold') {
     if (!pack) throw new Error('skins not loaded'); const g = pack, src = g.scene, bones = new Map<THREE.Skeleton, THREE.Skeleton>(); this.body = clone(src) as THREE.Group; const from: THREE.SkinnedMesh[] = [], to: THREE.SkinnedMesh[] = []; src.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) from.push(o as THREE.SkinnedMesh); }); this.body.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) to.push(o as THREE.SkinnedMesh); });
@@ -35,6 +38,7 @@ export class Avatar implements Actor {
     const drop: THREE.Object3D[] = []; this.body.traverse((o) => { const k = /^(body|face|hat|gear)_([a-z]+)$/.exec(o.name); if (k && k[2] !== skin) drop.push(o); else this.b[o.name] = o; }); drop.forEach((o) => o.removeFromParent());
     this.root.add(this.body); this.body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; if (m.morphTargetDictionary && Object.keys(m.morphTargetDictionary).length) { m.morphTargetInfluences = m.morphTargetInfluences!.map(() => 0); this.faces.push(m); } } });
     // поза покоя: отсюда берётся перёд головы и место веера в ладони
+    for (const n of ['eye_R', 'eye_L']) if (this.b[n]) this.eye0.set(n, this.b[n]!.quaternion.clone());
     this.root.updateMatrixWorld(true); this.f0.copy(this.b.head!.getWorldQuaternion(Q())).invert(); const up = V(0.80, 0.28, 0.52).normalize(), n0 = V(-0.25, 0.97, -0.05), n = n0.addScaledVector(up, -n0.dot(up)).normalize(), x = V().crossVectors(up, n), wrist = this.b.hand_L!.getWorldPosition(V());
     this.fan.copy(this.b.hand_L!.matrixWorld).invert().multiply(new THREE.Matrix4().makeBasis(x, up, n).setPosition(wrist.addScaledVector(up, 0.105).addScaledVector(n, 0.026)));
     this.mixer = new THREE.AnimationMixer(this.body); for (const c of g.animations) this.acts.set(c.name, this.mixer.clipAction(c)); this.want = REST[skin]; this.loop = loop; this.next(0); this.mixer.update(Math.random() * 3); stage.scene.add(this.root);
@@ -57,11 +61,11 @@ export class Avatar implements Actor {
 
   // ------------------------------------------------------------ точки тела
   head() { return this.b.head!.localToWorld(V(0, 0.12, 0)); }
-  headTop() { return this.b.head!.localToWorld(V(0, this.skin === 'exec' ? 0.25 : 0.235, 0)); }
+  headTop() { return this.b.head!.localToWorld(V(0, TOP[this.skin] ?? 0.235, 0)); }
   /** своя корона, митра или шлем не спорят с короной победителя */
   crown(on: boolean) { const h = this.b['hat_' + this.skin]; if (h) h.visible = !on; }
   gear(on: boolean) { const h = this.b['gear_' + this.skin]; if (h) h.visible = on; }
-  wear(c: THREE.Object3D) { this.crown(true); const h = this.b.head!; c.position.set(0, this.skin === 'exec' ? 0.215 : 0.198, 0.004); c.rotation.set(-0.05, 0.3, 0); h.add(c); }
+  wear(c: THREE.Object3D) { this.crown(true); const h = this.b.head!; c.position.set(0, CROWN[this.skin] ?? 0.198, 0.004); c.rotation.set(-0.05, 0.3, 0); h.add(c); }
 
   // ------------------------------------------------------------ карты
   private slot(i: number, n: number, up: number): [THREE.Vector3, THREE.Quaternion] {
@@ -75,7 +79,7 @@ export class Avatar implements Actor {
   peek(cards: Card[], secs = 4.5) { this.cards.forEach((c, i) => c.setCard(cards[i] ?? null)); this.reveal = secs; }
 
   update(dt: number) {
-    this.t += dt; if (!this.busy && (this.left -= dt) < 0) this.next(); this.mixer.update(dt); const rq = this.root.quaternion, inv = rq.clone().invert(), B = this.b;
+    this.t += dt; if (!this.busy && (this.left -= dt) < 0) this.next(); this.mixer.update(dt); this.eye0.forEach((q, n) => this.b[n]!.quaternion.copy(q)); /* в клипах глаза неподвижны, микшер их не сбрасывает, и повороты взгляда копились бы */ const rq = this.root.quaternion, inv = rq.clone().invert(), B = this.b;
     // взгляд: сам выбирает цель, пока игрок не взялся за голову
     if ((this.hold -= dt) < 0) { this.hold = 1.8 + Math.random() * 4; const w = this.around(); this.target.copy(w.length && Math.random() < 0.72 ? pick(w) : V((Math.random() - 0.5) * 0.7, 0.85, (Math.random() - 0.5) * 0.5)); }
     this.gaze.lerp(this.target, 1 - Math.exp(-dt * 5)); this.root.updateMatrixWorld(true); const f = V(0, 0, 1).applyQuaternion(this.f0).applyQuaternion(B.head!.getWorldQuaternion(Q())).applyQuaternion(inv), d = this.gaze.clone().sub(this.head()).normalize().applyQuaternion(inv);
